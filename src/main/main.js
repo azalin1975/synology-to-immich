@@ -1,10 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
-import { writeFile } from 'node:fs/promises';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AlbumLinks } from './album-links.js';
+import { registerHandlers } from './ipc-handlers.js';
+import { saveCsv } from './save-csv.js';
 import { Service } from './service.js';
 import { Settings } from './settings.js';
+import { createVault } from './vault.js';
 
 const PAGE = join(import.meta.dirname, '../renderer/index.html');
 
@@ -24,7 +26,7 @@ const handlers = {
   fetchAlbums: (id, otp) => service.fetchAlbums(id, otp),
   copyAlbums: (request) => service.copyAlbums(request, (event) => window?.webContents.send('progress', event)),
   cancel: () => service.cancel(),
-  saveCsv,
+  saveCsv: (suggestedName, rows) => saveCsv(window, suggestedName, rows),
   getAbout: () => ({
     version: app.getVersion(),
     electron: process.versions.electron,
@@ -33,51 +35,6 @@ const handlers = {
   // Only known links, so the interface can never open something else
   openLink: (name) => Object.hasOwn(LINKS, name) && shell.openExternal(LINKS[name]),
 };
-
-async function saveCsv(suggestedName, rows) {
-  const { canceled, filePath } = await dialog.showSaveDialog(window, {
-    defaultPath: join(app.getPath('documents'), suggestedName),
-    filters: [{ name: 'CSV', extensions: ['csv'] }],
-  });
-  if (canceled) {
-    return false;
-  }
-  const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  // The byte order mark makes spreadsheets read accents correctly
-  await writeFile(filePath, '\uFEFF' + rows.map((row) => row.map(quote).join(';')).join('\r\n') + '\r\n');
-  return true;
-}
-
-/** The interface receives { data } or { error }, because Electron drops custom error fields. */
-function registerHandlers() {
-  for (const [name, handler] of Object.entries(handlers)) {
-    ipcMain.handle(name, async (event, ...args) => {
-      if (event.senderFrame?.url !== pathToFileURL(PAGE).href) {
-        return { error: { code: 'unexpected', details: { message: 'Unknown sender' } } };
-      }
-      try {
-        return { data: await handler(...args) };
-      } catch (error) {
-        if (error.name === 'AppError') {
-          return { error: { code: error.code, details: error.details } };
-        }
-        console.error(`${name} failed:`, error);
-        return { error: { code: 'unexpected', details: { message: error.message } } };
-      }
-    });
-  }
-}
-
-/** On Linux without a keyring Electron would use a fixed key, which protects nothing. */
-function createVault() {
-  const available = safeStorage.isEncryptionAvailable()
-    && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
-  return {
-    available,
-    encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
-    decrypt: (text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
-  };
-}
 
 function createWindow() {
   window = new BrowserWindow({
@@ -105,7 +62,7 @@ async function start() {
     settings: await Settings.load(join(folder, 'settings.json'), createVault()),
     links: await AlbumLinks.load(join(folder, 'album-links.json')),
   });
-  registerHandlers();
+  registerHandlers(handlers, pathToFileURL(PAGE).href);
   createWindow();
 }
 

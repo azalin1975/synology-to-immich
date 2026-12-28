@@ -61,6 +61,8 @@ Merge a pull request. GitHub Actions then tests the code, builds the package and
 | `scripts` | Chooses the version of a release |
 | `test` | Tests against fake Synology and Immich servers |
 
+The agreements about the structure of the code are in [AGENTS.md](AGENTS.md).
+
 ## Where data is stored
 
 Settings are in `~/.config/synology-to-immich`. Passwords and API keys are encrypted with the keyring of the operating system. Without a keyring they are only kept until the app closes.

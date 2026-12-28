@@ -1,14 +1,12 @@
-import { dot } from './albums-view.js';
-import { call, withOtp } from './backend.js';
-import { field, openDialog } from './dialogs.js';
+import { call } from './backend.js';
+import { openDialog } from './dialogs.js';
 import { h } from './dom.js';
+import { withOtp } from './otp.js';
+import { openPersonDialog } from './person-dialog.js';
+import { personDot } from './person-dot.js';
+import { serversForm } from './servers-form.js';
 
-const FILLED_IN = 'Ingevuld, laat leeg om te behouden';
-const API_PERMISSIONS = [
-  'user.read', 'asset.read', 'asset.upload', 'asset.share', 'album.read', 'album.create',
-  'albumAsset.create', 'albumUser.create', 'albumUser.update',
-];
-
+/** Servers, people and the owner of the Shared Space. */
 export class SettingsView {
   #app;
   #checks = new Map(); // person id => { busy, lines }
@@ -24,7 +22,9 @@ export class SettingsView {
       h('div', { class: 'settings' },
         !settings.secretsAreStored && h('p', { class: 'notice warning' },
           'Er is geen sleutelbos gevonden op deze computer. Wachtwoorden en API-sleutels worden alleen onthouden tot je de app sluit.'),
-        this.#servers(settings),
+        h('section', {},
+          h('h2', {}, 'Servers'),
+          serversForm(settings, (newSettings) => this.#app.setSettings(newSettings))),
         h('section', {},
           h('div', { class: 'section-header' },
             h('h2', {}, 'Personen'),
@@ -36,44 +36,10 @@ export class SettingsView {
     ];
   }
 
-  #servers({ synology, immich }) {
-    const saved = h('span', { class: 'saved', role: 'status' });
-    const error = h('p', { class: 'error', role: 'alert' });
-    const form = h('form', {
-      class: 'servers',
-      onsubmit: async (event) => {
-        event.preventDefault();
-        const { elements } = form;
-        saved.textContent = error.textContent = '';
-        try {
-          this.#app.setSettings(await call('saveServers', {
-            synology: { url: elements.synologyUrl.value, allowSelfSigned: elements.synologySelfSigned.checked },
-            immich: { url: elements.immichUrl.value, allowSelfSigned: elements.immichSelfSigned.checked },
-          }));
-          saved.textContent = 'Opgeslagen';
-        } catch (failure) {
-          error.textContent = failure.message;
-        }
-      },
-      oninput: () => {
-        saved.textContent = '';
-      },
-    },
-    h('div', { class: 'server' },
-      field('Adres van Synology', { name: 'synologyUrl', value: synology.url, placeholder: 'https://192.168.1.10:5001', spellcheck: 'false' }),
-      checkbox('Eigen certificaat toestaan', 'synologySelfSigned', synology.allowSelfSigned)),
-    h('div', { class: 'server' },
-      field('Adres van Immich', { name: 'immichUrl', value: immich.url, placeholder: 'http://192.168.1.10:2283', spellcheck: 'false' }),
-      checkbox('Eigen certificaat toestaan', 'immichSelfSigned', immich.allowSelfSigned)),
-    h('div', { class: 'form-buttons' }, h('button', {}, 'Servers opslaan'), saved),
-    error);
-    return h('section', {}, h('h2', {}, 'Servers'), form);
-  }
-
   #person(person) {
     const check = this.#checks.get(person.id);
     return h('li', {},
-      dot(person),
+      personDot(person),
       h('div', { class: 'person-info' },
         h('strong', {}, person.name),
         h('span', {}, person.synologyUsername
@@ -94,30 +60,6 @@ export class SettingsView {
       hasImmichApiKey ? 'Immich: API-sleutel ingevuld' : 'Immich: API-sleutel ontbreekt');
   }
 
-  /** Choose between an own Immich account and the account of someone else. */
-  #immichFields(person) {
-    const targets = this.#app.people.filter(({ id, immichPersonId }) => id !== person?.id && !immichPersonId);
-    const isTarget = this.#app.people.some(({ immichPersonId }) => person && immichPersonId === person.id);
-    const ownAccount = h('div', { class: 'own-account' },
-      field('API-sleutel', { name: 'immichApiKey', type: 'password', autocomplete: 'off',
-        placeholder: person?.hasImmichApiKey ? FILLED_IN : null },
-      'Maak deze in Immich aan bij Accountinstellingen, ingelogd als deze persoon.'),
-      h('details', {}, h('summary', {}, 'Benodigde rechten'), h('p', {}, API_PERMISSIONS.join(', '))));
-    const select = h('select', { name: 'immichPersonId', onchange: () => {
-      ownAccount.hidden = select.value !== '';
-    } },
-    h('option', { value: '' }, 'Eigen account'),
-    targets.map(({ id, name }) => h('option', { value: id, selected: id === person?.immichPersonId }, `Account van ${name}`)));
-    ownAccount.hidden = select.value !== '';
-
-    return h('fieldset', {},
-      h('legend', {}, 'Immich'),
-      targets.length > 0 && !isTarget && h('label', { class: 'field' },
-        h('span', {}, 'Albums en foto\'s komen in'), select,
-        h('small', {}, 'Kies iemand anders als deze persoon geen eigen Immich-account heeft.')),
-      ownAccount);
-  }
-
   #sharedSpace({ sharedSpacePersonId }, people) {
     const select = h('select', {
       onchange: async () => {
@@ -133,29 +75,15 @@ export class SettingsView {
   }
 
   async #edit(person = null) {
-    const id = await openDialog({
-      title: person ? `${person.name} bewerken` : 'Persoon toevoegen',
-      content: [
-        field('Naam', { name: 'name', value: person?.name, required: true, autofocus: true, autocomplete: 'off' }),
-        h('fieldset', {},
-          h('legend', {}, 'Synology'),
-          field('Gebruikersnaam', { name: 'synologyUsername', value: person?.synologyUsername, autocomplete: 'off', spellcheck: 'false' },
-            'Exact zoals in DSM. Nodig om gedeelde albums te herkennen.'),
-          field('Wachtwoord', { name: 'synologyPassword', type: 'password', autocomplete: 'new-password',
-            placeholder: person?.hasSynologyPassword ? FILLED_IN : null })),
-        this.#immichFields(person),
-      ],
-      submit: 'Opslaan en controleren',
-      extra: person && ((finish) => h('button', { type: 'button', class: 'quiet danger', onclick: async () => {
-        if (await this.#remove(person)) {
-          finish(null);
-        }
-      } }, 'Verwijderen')),
-      onSubmit: async (values) => {
-        const result = await call('savePerson', { ...values, id: person?.id });
+    const id = await openPersonDialog({
+      person,
+      people: this.#app.people,
+      save: async (values) => {
+        const result = await call('savePerson', values);
         this.#app.setSettings(result.settings);
         return result.id;
       },
+      remove: () => this.#remove(person),
     });
     if (id) {
       await this.#check(this.#app.person(id));
@@ -193,8 +121,4 @@ export class SettingsView {
     this.#checks.set(person.id, { busy: false, lines });
     this.#app.setSettings(await call('getSettings'));
   }
-}
-
-function checkbox(label, name, checked) {
-  return h('label', { class: 'checkbox' }, h('input', { type: 'checkbox', name, checked: Boolean(checked) }), label);
 }
