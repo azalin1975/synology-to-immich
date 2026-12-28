@@ -25,6 +25,7 @@ const handlers = {
   checkPerson: (id, otp) => service.checkPerson(id, otp),
   fetchAlbums: (id, otp) => service.fetchAlbums(id, otp),
   copyAlbums: (request) => service.copyAlbums(request, (event) => window?.webContents.send('progress', event)),
+  uploadSpace: (request) => service.uploadSpace(request, (event) => window?.webContents.send('progress', event)),
   cancel: () => service.cancel(),
   saveCsv: (suggestedName, rows) => saveCsv(window, suggestedName, rows),
   getAbout: () => ({

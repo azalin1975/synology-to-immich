@@ -3,6 +3,7 @@ const REASONS = {
   'not-downloadable': () => 'Synology geeft het originele bestand niet.',
   'size-differs': () => 'Het bestand uit Synology heeft een andere grootte dan verwacht en is daarom niet gekopieerd.',
   trashed: () => 'Staat in de prullenbak van Immich. Zet de foto daar eerst terug.',
+  'other-owner': () => 'Volgens Synology is deze foto van iemand anders.',
   refused: ({ message }) => `Immich weigerde dit bestand${message ? `: ${message}` : ''}.`,
 };
 

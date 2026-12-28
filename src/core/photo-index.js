@@ -1,4 +1,5 @@
 const TIME_TOLERANCE = 2; // seconds
+const DAY = 86_400; // covers time zones, for photos that do not say in which one they were taken
 
 // macOS stores accents differently (NFD), so names are normalized before comparing
 const normalizeName = (name) => name.normalize('NFC').toLowerCase();
@@ -32,9 +33,20 @@ export class PhotoIndex {
     if (sameSize?.length === 1) {
       return sameSize[0].id;
     }
+    return this.#onlyOneNear(item, sameSize ?? this.#byName.get(name), TIME_TOLERANCE);
+  }
+
+  /** Like find, but a photo with the same name and size must also be from about the same day. */
+  findOnSameDay(item) {
+    const name = normalizeName(item.filename);
+    return this.#onlyOneNear(item, this.#bySize.get(`${name}|${item.filesize}`), DAY)
+      ?? this.#onlyOneNear(item, this.#byName.get(name), TIME_TOLERANCE);
+  }
+
+  /** The id of the only photo that was taken at most this many seconds earlier or later, or else null. */
+  #onlyOneNear(item, photos = [], seconds) {
     // Synology stores local wall-clock time as if it were UTC, like localDateTime
-    const sameTime = (sameSize ?? this.#byName.get(name) ?? [])
-      .filter(({ time }) => Math.abs(time - Number(item.time)) <= TIME_TOLERANCE);
-    return sameTime.length === 1 ? sameTime[0].id : null;
+    const near = photos.filter(({ time }) => Math.abs(time - Number(item.time)) <= seconds);
+    return near.length === 1 ? near[0].id : null;
   }
 }

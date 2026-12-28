@@ -35,6 +35,9 @@ export class FakeImmich {
       case 'search':
         return this.#search(body);
       case 'assets':
+        if (method === 'GET') {
+          return [200, this.#assets.find((asset) => asset.id === id && asset.ownerId === user)];
+        }
         return id === 'bulk-upload-check' ? this.#checkChecksums(user, body) : this.#upload(user, body);
       default:
         if (id) {

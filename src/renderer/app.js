@@ -1,8 +1,8 @@
 import { AboutView } from './about-view.js';
-import { AlbumsView } from './albums-view.js';
 import { call } from './backend.js';
 import { h } from './dom.js';
 import { personDot } from './person-dot.js';
+import { PersonView } from './person-view.js';
 import { SettingsView } from './settings-view.js';
 
 // Clearly different from each other, also for people who are color blind
@@ -15,10 +15,10 @@ export class App {
   #current = 'settings'; // 'settings', 'about' or a person id
   #settingsView = new SettingsView(this);
   #aboutView;
-  #albumViews = new Map(); // person id => AlbumsView
+  #personViews = new Map(); // person id => PersonView
 
   async start() {
-    window.api.onProgress((event) => this.#albumViews.get(this.#current)?.onProgress(event));
+    window.api.onProgress((event) => this.#personViews.get(this.#current)?.onProgress(event));
     this.#aboutView = new AboutView(await call('getAbout'));
     this.settings = await call('getSettings');
     this.#current = this.#albumMakers()[0]?.id ?? 'settings';
@@ -37,7 +37,7 @@ export class App {
   /** Accounts may have changed, so albums have to be fetched again. */
   setSettings(settings) {
     this.settings = settings;
-    this.#albumViews.clear();
+    this.#personViews.clear();
     this.renderSidebar();
     this.renderMain();
   }
@@ -46,6 +46,7 @@ export class App {
   setRunning(running) {
     this.#running = running;
     this.renderSidebar();
+    this.#personViews.get(this.#current)?.setRunning(running);
   }
 
   renderSidebar() {
@@ -87,9 +88,9 @@ export class App {
     if (this.#current === 'about') {
       return this.#aboutView;
     }
-    if (!this.#albumViews.has(this.#current)) {
-      this.#albumViews.set(this.#current, new AlbumsView(this, this.person(this.#current)));
+    if (!this.#personViews.has(this.#current)) {
+      this.#personViews.set(this.#current, new PersonView(this, this.person(this.#current)));
     }
-    return this.#albumViews.get(this.#current);
+    return this.#personViews.get(this.#current);
   }
 }

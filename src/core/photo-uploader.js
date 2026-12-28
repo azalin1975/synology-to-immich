@@ -37,13 +37,28 @@ export class PhotoUploader {
     for (const [index, photo] of possible.entries()) {
       this.#signal?.throwIfAborted();
       this.#onProgress({ type: 'upload', albumId: album.id, done: index, total: possible.length });
-      try {
-        uploaded.push({ ...photo, ...await this.#uploadOne(album, photo) });
-      } catch (error) {
-        missing.push({ ...photo, reason: this.#reasonFrom(error) });
-      }
+      const outcome = await this.uploadOne(photo, album.id);
+      (outcome.reason ? missing : uploaded).push({ ...photo, ...outcome });
     }
     return { uploaded, missing };
+  }
+
+  /**
+   * Uploads one photo, described by { item, person }.
+   * Returns { assetId, isNew }, or { reason } when this photo cannot be uploaded.
+   * @param albumId needed for photos that are only visible through an album
+   */
+  async uploadOne({ item, person }, albumId = null) {
+    try {
+      return await person.immich.upload({
+        filename: item.filename,
+        taken: this.#takenAt(item),
+        size: Number(item.filesize),
+        open: () => this.#open(item, albumId),
+      }, this.#signal);
+    } catch (error) {
+      return { reason: this.#reasonFrom(error) };
+    }
   }
 
   async #obstacle({ person, ownerIsCertain, checksum }) {
@@ -58,23 +73,14 @@ export class PhotoUploader {
     return await person.immich.isTrashed(checksum, this.#signal) ? { code: 'trashed' } : null;
   }
 
-  #uploadOne(album, { item, person }) {
-    return person.immich.upload({
-      filename: item.filename,
-      taken: this.#takenAt(item),
-      size: Number(item.filesize),
-      open: () => this.#open(item, album),
-    }, this.#signal);
-  }
-
   /** Immich prefers the time in the photo itself. This is for photos that do not have one. */
   #takenAt({ time, indexed_time: indexedTime }) {
     return new Date(Number(time) * 1000 || Number(indexedTime) || Date.now());
   }
 
   /** The original file. Fails when it is not complete, so Immich never keeps half a photo. */
-  async *#open(item, album) {
-    const file = await this.#synology.download(item, album.id, this.#signal);
+  async *#open(item, albumId) {
+    const file = await this.#synology.download(item, albumId, this.#signal);
     if (!file) {
       throw new AppError('not-downloadable');
     }

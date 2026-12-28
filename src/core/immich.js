@@ -76,6 +76,11 @@ export class Immich {
     return this.#loading;
   }
 
+  /** Loads every photo in the account. */
+  loadAll(signal) {
+    return this.#index({}, signal);
+  }
+
   /** For photos that have another date in Immich than in Synology. */
   async findByName(item, signal) {
     const originalFileName = item.filename.normalize('NFC');
@@ -91,6 +96,11 @@ export class Immich {
     return this.#photos.find(item);
   }
 
+  /** Like find, but stricter. For a whole library, in which cameras use the same names again. */
+  findOnSameDay(item) {
+    return this.#photos.findOnSameDay(item);
+  }
+
   async findByChecksum(checksum, signal) {
     const { assetId, isTrashed } = await this.#checkChecksum(checksum, signal);
     return isTrashed ? null : assetId ?? null;
@@ -98,6 +108,10 @@ export class Immich {
 
   async isTrashed(checksum, signal) {
     return Boolean((await this.#checkChecksum(checksum, signal)).isTrashed);
+  }
+
+  async isAssetTrashed(assetId, signal) {
+    return Boolean((await this.#request('GET', `/assets/${assetId}`, { signal })).isTrashed);
   }
 
   /**

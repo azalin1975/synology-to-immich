@@ -322,6 +322,27 @@ test('can be cancelled', async () => {
   assert.equal(servers.immich.writes.length, 0);
 });
 
+test('uploads the Personal Space, logs in again when needed and can be cancelled', async () => {
+  servers.synology.space = { 1: [photo(50, 'one.jpg', 'one', 1), photo(51, 'two.jpg', 'two', 1)] };
+  const request = { personId: ids.alex, apply: true };
+  const cancelled = await service.uploadSpace(request, ({ done }) => done === 1 && service.cancel());
+  assert.equal(cancelled.cancelled, true);
+  assert.deepEqual([cancelled.result.uploaded, cancelled.result.remaining], [1, 1]);
+
+  servers.synology.sessions.clear();
+  const { result } = await service.uploadSpace(request, () => {});
+  assert.deepEqual([result.present, result.uploaded, result.remaining], [1, 1, 0]);
+});
+
+test('uploads the Personal Space of someone without an Immich account to the linked account', async () => {
+  servers.synology.space = { 9: [photo(50, 'one.jpg', 'one', 9)] };
+  const { id } = await service.savePerson({
+    name: 'sysadmin', synologyUsername: 'sysadmin', synologyPassword: 'pw-s', immichPersonId: ids.familie,
+  });
+  await service.uploadSpace({ personId: id, apply: true }, () => {});
+  assert.equal(assets.at(-1).ownerId, 'u-familie');
+});
+
 test('can copy again after a run that could not start', async () => {
   await service.saveServers({ synology: { url: servers.url }, immich: { url: '' } });
   await service.fetchAlbums(ids.alex);

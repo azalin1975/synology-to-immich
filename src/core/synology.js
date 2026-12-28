@@ -75,16 +75,31 @@ export class Synology {
     }, signal);
   }
 
+  /** All photos in the Personal Space of this user, whether they are in an album or not. */
+  spaceItems(signal) {
+    return this.#list('SYNO.Foto.Browse.Item', 'list', 6, 1000, {
+      additional: JSON.stringify(['thumbnail']),
+    }, signal);
+  }
+
   /** SHA-1 of the original file, or null when it cannot be downloaded. */
   async checksum(item, albumId, signal) {
     const [byUnit, byItem] = this.#downloadUrls(item, albumId);
     return await this.#http.sha1(byUnit, { signal }) ?? await this.#http.sha1(byItem, { signal });
   }
 
-  /** Chunks of the original file, or null when it cannot be downloaded. */
+  /**
+   * Chunks of the original file, or null when it cannot be downloaded.
+   * @param albumId null for a photo from the Personal Space of this user
+   */
   async download(item, albumId, signal) {
     const [byUnit, byItem] = this.#downloadUrls(item, albumId);
-    return await this.#http.download(byUnit, { signal }) ?? await this.#http.download(byItem, { signal });
+    const file = await this.#http.download(byUnit, { signal }) ?? await this.#http.download(byItem, { signal });
+    if (!file) {
+      // An expired session looks the same as a missing file. This throws when the session has expired
+      await this.#call('SYNO.Foto.UserInfo', 'me', 1, {}, signal);
+    }
+    return file;
   }
 
   /** Two ways to download the same file, because not every photo supports both. */
@@ -94,7 +109,7 @@ export class Synology {
       api: Number(item.owner_user_id) === SHARED_SPACE_OWNER ? 'SYNO.FotoTeam.Download' : 'SYNO.Foto.Download',
       method: 'download',
       version: 2,
-      album_id: albumId,
+      ...(albumId === null ? {} : { album_id: albumId }),
       _sid: this.#sid,
     };
     // Linked duplicates are stored under another unit id

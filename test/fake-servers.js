@@ -18,8 +18,8 @@ async function answerTo(request, { synology, immich }) {
 }
 
 /** Starts one server that behaves like both Synology Photos and Immich. */
-export async function startServers({ logins, albums, assets, immichUsers }) {
-  const synology = new FakeSynology({ logins, albums });
+export async function startServers({ logins, albums, space, assets, immichUsers }) {
+  const synology = new FakeSynology({ logins, albums, space });
   const immich = new FakeImmich({ users: immichUsers, assets });
 
   const server = http.createServer(async (request, response) => {
