@@ -275,13 +275,43 @@ test('can be cancelled while photos are copied', async () => {
   servers.synology.albums[1].items.push(photo(23, 'one.jpg', 'one', 1), photo(24, 'two.jpg', 'two', 1));
   await service.fetchAlbums(ids.alex);
   const outcome = await service.copyAlbums({ personId: ids.alex, albumIds: [2], apply: true, uploadMissing: true },
-    ({ type, done }) => type === 'upload' && done === 1 && service.cancel());
+    ({ step, done }) => step === 'uploading' && done === 1 && service.cancel());
   assert.equal(outcome.cancelled, true);
   assert.equal(assets.filter(({ id }) => id.startsWith('new-')).length, 1);
 
   // The next run finds the photo that was already copied
   const [result] = await copy([2], true, 'alex', true);
   assert.deepEqual([result.uploaded, result.added, result.missing.length], [1, 3, 0]);
+});
+
+test('reports the progress of every step', async () => {
+  const video = Buffer.alloc(3_000_000, 'video');
+  servers.synology.albums[1].items.push(photo(23, 'film.mp4', video, 1), photo(24, 'two.jpg', 'two', 1));
+  await service.fetchAlbums(ids.alex);
+  const events = [];
+  await service.copyAlbums({ personId: ids.alex, albumIds: [2, 3], apply: true, uploadMissing: true }, (event) => events.push(event));
+
+  const starts = events.filter(({ type }) => type === 'album-start');
+  assert.deepEqual(starts.map(({ albumId, done, total }) => [albumId, done, total]), [[2, 0, 2], [3, 1, 2]]);
+
+  const steps = events.filter(({ type }) => type === 'progress');
+  assert.deepEqual([...new Set(steps.map(({ step }) => step))],
+    ['connecting', 'reading', 'loading', 'comparing', 'checking', 'uploading', 'adding']);
+  for (const { step, done, total, file } of steps) {
+    assert.ok(total === null || (done >= 0 && done <= total), `${step} ${done} of ${total}`);
+    assert.ok(!file || file.done <= file.size, `${step} ${file?.done} of ${file?.size} bytes`);
+  }
+  const last = (step) => steps.findLast((event) => event.step === step && event.albumId !== 3);
+  assert.equal(last('loading').done, last('loading').total);
+  assert.deepEqual([last('adding').done, last('adding').total], [3, 3]);
+
+  // Large files show how much was read, both while comparing and while copying
+  for (const step of ['comparing', 'uploading']) {
+    const sizes = steps.filter(({ file, ...event }) => event.step === step && file?.name === 'film.mp4').map(({ file }) => file.done);
+    assert.equal(sizes[0], 0);
+    assert.equal(sizes.at(-1), video.length);
+    assert.ok(sizes.length > 2);
+  }
 });
 
 test('people without photos in the album keep view rights', async () => {
@@ -320,6 +350,27 @@ test('can be cancelled', async () => {
   const outcome = await service.copyAlbums({ personId: ids.alex, albumIds: [1], apply: true }, () => service.cancel());
   assert.equal(outcome.cancelled, true);
   assert.equal(servers.immich.writes.length, 0);
+});
+
+test('uploads the Personal Space, logs in again when needed and can be cancelled', async () => {
+  servers.synology.space = { 1: [photo(50, 'one.jpg', 'one', 1), photo(51, 'two.jpg', 'two', 1)] };
+  const request = { personId: ids.alex, apply: true };
+  const cancelled = await service.uploadSpace(request, ({ done }) => done === 1 && service.cancel());
+  assert.equal(cancelled.cancelled, true);
+  assert.deepEqual([cancelled.result.uploaded, cancelled.result.remaining], [1, 1]);
+
+  servers.synology.sessions.clear();
+  const { result } = await service.uploadSpace(request, () => {});
+  assert.deepEqual([result.present, result.uploaded, result.remaining], [1, 1, 0]);
+});
+
+test('uploads the Personal Space of someone without an Immich account to the linked account', async () => {
+  servers.synology.space = { 9: [photo(50, 'one.jpg', 'one', 9)] };
+  const { id } = await service.savePerson({
+    name: 'sysadmin', synologyUsername: 'sysadmin', synologyPassword: 'pw-s', immichPersonId: ids.familie,
+  });
+  await service.uploadSpace({ personId: id, apply: true }, () => {});
+  assert.equal(assets.at(-1).ownerId, 'u-familie');
 });
 
 test('can copy again after a run that could not start', async () => {

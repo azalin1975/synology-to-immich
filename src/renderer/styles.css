@@ -120,6 +120,17 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
   background: var(--raised);
 }
 
+/* Person: albums or the whole Personal Space */
+
+.tabs { display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--line); }
+.tabs button { padding: 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--soft); }
+.tabs button[aria-current] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+
+.space { flex: 1; min-height: 0; display: grid; gap: 14px; align-content: start; max-width: 80ch; padding: 0 28px 28px; overflow-y: auto; }
+.space .missing { max-height: none; }
+.counts { justify-self: start; font-variant-numeric: tabular-nums; }
+.counts dd { text-align: right; }
+
 /* Albums */
 
 .albums { flex: 1; min-height: 0; padding-inline: 28px; overflow-y: auto; }
@@ -145,6 +156,7 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
 .album-shared { grid-column: 2; font-size: 13px; color: var(--soft); }
 .album-count { display: grid; gap: 5px; padding-block: 8px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .status { font-size: 14px; font-weight: 500; }
+.status.busy { color: var(--accent); }
 .status.good { color: var(--good); }
 .status.attention { color: var(--attention); }
 .status.bad { color: var(--bad); }
@@ -179,9 +191,14 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
   background: var(--raised);
 }
 .selection { flex: 1; color: var(--soft); }
+.progress-panel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; }
 .progress { flex: 1; min-width: 0; display: grid; gap: 6px; padding-left: 8px; }
-.progress span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.progress strong, .progress-text, .progress-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress strong { font-weight: 600; }
+.progress-line { display: flex; justify-content: space-between; gap: 16px; }
+.progress-percentage { flex: none; font-variant-numeric: tabular-nums; }
+.progress-file { min-height: 1.45em; font-variant-numeric: tabular-nums; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
 
 /* Settings */
 
@@ -216,6 +233,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 20px; margin: 0; }
 dt { color: var(--soft); }
 dd { margin: 0; }
+dd button.quiet { padding: 0; }
 .path { overflow-wrap: anywhere; user-select: text; }
 .update-check { display: flex; align-items: center; gap: 12px; }
 .about-links { display: flex; gap: 8px; margin-left: -8px; }

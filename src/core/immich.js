@@ -55,7 +55,8 @@ export class Immich {
     return this.#request('PUT', `/albums/${albumId}/user/${userId}`, { body: { role } });
   }
 
-  async addToAlbum(albumId, assetIds, signal) {
+  /** @param onProcessed receives how many of the photos have been handled so far */
+  async addToAlbum(albumId, assetIds, { signal, onProcessed = () => {} } = {}) {
     const count = { added: 0, present: 0, failed: 0 };
     for (let i = 0; i < assetIds.length; i += ADD_CHUNK_SIZE) {
       const ids = assetIds.slice(i, i + ADD_CHUNK_SIZE);
@@ -63,17 +64,29 @@ export class Immich {
         const outcome = result.success ? 'added' : result.error === 'duplicate' ? 'present' : 'failed';
         count[outcome]++;
       }
+      onProcessed(i + ids.length);
     }
     return count;
   }
 
-  /** Loads the photos of these periods. Only does something the first time. */
-  load(periods, signal) {
-    this.#loading ??= Promise.all(periods.map(({ start, end }) => this.#index({
-      takenAfter: new Date(start * 1000).toISOString(),
-      takenBefore: new Date(end * 1000).toISOString(),
-    }, signal)));
+  /**
+   * Loads the photos of these periods. Only does something the first time.
+   * @param onPeriod called after every period
+   */
+  load(periods, { signal, onPeriod = () => {} } = {}) {
+    this.#loading ??= Promise.all(periods.map(async ({ start, end }) => {
+      await this.#index({
+        takenAfter: new Date(start * 1000).toISOString(),
+        takenBefore: new Date(end * 1000).toISOString(),
+      }, signal);
+      onPeriod();
+    }));
     return this.#loading;
+  }
+
+  /** Loads every photo in the account. */
+  loadAll(signal) {
+    return this.#index({}, signal);
   }
 
   /** For photos that have another date in Immich than in Synology. */
@@ -91,6 +104,11 @@ export class Immich {
     return this.#photos.find(item);
   }
 
+  /** Like find, but stricter. For a whole library, in which cameras use the same names again. */
+  findOnSameDay(item) {
+    return this.#photos.findOnSameDay(item);
+  }
+
   async findByChecksum(checksum, signal) {
     const { assetId, isTrashed } = await this.#checkChecksum(checksum, signal);
     return isTrashed ? null : assetId ?? null;
@@ -98,6 +116,10 @@ export class Immich {
 
   async isTrashed(checksum, signal) {
     return Boolean((await this.#checkChecksum(checksum, signal)).isTrashed);
+  }
+
+  async isAssetTrashed(assetId, signal) {
+    return Boolean((await this.#request('GET', `/assets/${assetId}`, { signal })).isTrashed);
   }
 
   /**

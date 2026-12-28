@@ -54,8 +54,11 @@ export class HttpClient {
     return this.#read(response, url, signal);
   }
 
-  /** Streams a file through SHA-1 without storing it. Returns null when the answer is not a file. */
-  async sha1(url, { signal } = {}) {
+  /**
+   * Streams a file through SHA-1 without storing it. Returns null when the answer is not a file.
+   * @param onRead receives the number of bytes read so far
+   */
+  async sha1(url, { signal, onRead = () => {} } = {}) {
     const file = await this.download(url, { signal });
     if (!file) {
       return null;
@@ -65,6 +68,7 @@ export class HttpClient {
     for await (const chunk of file) {
       hash.update(chunk);
       size += chunk.length;
+      onRead(size);
     }
     return size > 0 ? hash.digest('hex') : null;
   }

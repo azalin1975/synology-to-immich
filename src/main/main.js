@@ -6,6 +6,7 @@ import { AlbumLinks } from './album-links.js';
 import { AppUpdater } from './app-updater.js';
 import { installPackage } from './install-package.js';
 import { registerHandlers } from './ipc-handlers.js';
+import { ProgressThrottle } from './progress-throttle.js';
 import { saveCsv } from './save-csv.js';
 import { Service } from './service.js';
 import { Settings } from './settings.js';
@@ -15,11 +16,16 @@ const PAGE = join(import.meta.dirname, '../renderer/index.html');
 
 const REPOSITORY = 'https://github.com/azalin1975/synology-to-immich';
 const LATEST_RELEASE = 'https://api.github.com/repos/azalin1975/synology-to-immich/releases/latest';
-const LINKS = { source: REPOSITORY, releases: `${REPOSITORY}/releases` };
+const LINKS = {
+  source: REPOSITORY,
+  releases: `${REPOSITORY}/releases`,
+  license: `${REPOSITORY}/blob/main/LICENSE`,
+};
 
 let window = null;
 let service = null;
 const updater = new AppUpdater({ currentVersion: app.getVersion(), releaseUrl: LATEST_RELEASE, install: installPackage });
+const progress = new ProgressThrottle((event) => window?.webContents.send('progress', event));
 
 const handlers = {
   getSettings: () => service.getSettings(),
@@ -29,7 +35,8 @@ const handlers = {
   removePerson: (id) => service.removePerson(id),
   checkPerson: (id, otp) => service.checkPerson(id, otp),
   fetchAlbums: (id, otp) => service.fetchAlbums(id, otp),
-  copyAlbums: (request) => service.copyAlbums(request, (event) => window?.webContents.send('progress', event)),
+  copyAlbums: (request) => service.copyAlbums(request, (event) => progress.report(event)),
+  uploadSpace: (request) => service.uploadSpace(request, (event) => progress.report(event)),
   cancel: () => service.cancel(),
   saveCsv: (suggestedName, rows) => saveCsv(window, suggestedName, rows),
   getAbout: () => ({

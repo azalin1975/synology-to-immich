@@ -5,11 +5,12 @@ import { h } from './dom.js';
 
 /**
  * One album in the list, with the result of its last run if there is one.
+ * @param activity what a run is doing with this album now: 'busy', 'waiting' or null
  * @param personOf returns the person with an id
  * @param onSelect receives whether the album is now selected
  */
-export function albumRow({ album, result, selected, open, disabled, personOf, onSelect, onToggleDetails }) {
-  const { text, style } = albumStatus(album, result);
+export function albumRow({ album, result, selected, open, activity, disabled, personOf, onSelect, onToggleDetails }) {
+  const { text, style } = albumStatus(album, result, activity);
   return h('li', { class: 'album' },
     h('label', {},
       h('input', {

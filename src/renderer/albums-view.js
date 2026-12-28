@@ -6,7 +6,8 @@ import { h } from './dom.js';
 import { errorText } from './messages.js';
 import { missingReasonText } from './missing-reasons.js';
 import { withOtp } from './otp.js';
-import { progressText, summarizeRun } from './run-texts.js';
+import { ProgressPanel } from './progress-panel.js';
+import { summarizeRun } from './run-texts.js';
 
 /** Albums of one person, with the results of a dry run or real run in the same list. */
 export class AlbumsView {
@@ -22,7 +23,8 @@ export class AlbumsView {
   #busy = false;
   #error = null;
   #summary = null;
-  #run = null; // { apply, total, done, text, stopping }
+  #run = null; // { name, waiting, current }, with the ids of albums that still have to be done
+  #progressPanel = null; // while albums are fetched or copied
   #elements = {};
 
   constructor(app, person) {
@@ -46,13 +48,23 @@ export class AlbumsView {
       return; // events may arrive just after the run has finished
     }
     const album = this.#albums?.find(({ id }) => id === event.albumId);
-    this.#run.text = progressText(event, album) ?? this.#run.text;
-    if (event.type === 'album-result') {
-      this.#run.done++;
-      this.#store(event);
-      this.#updateRow(album);
+    switch (event.type) {
+      case 'progress':
+        this.#progressPanel.showStep(event);
+        break;
+      case 'album-start':
+        this.#run.waiting.delete(album.id);
+        this.#run.current = album.id;
+        this.#progressPanel.showOverall(
+          `${this.#run.name}: album ${event.done + 1} van ${event.total}, ${album.name}`, event.done, event.total);
+        this.#updateRow(album);
+        break;
+      case 'album-result':
+        this.#run.current = null;
+        this.#store(event);
+        this.#updateRow(album);
+        break;
     }
-    this.#renderFooter();
   }
 
   #store(result) {
@@ -158,6 +170,7 @@ export class AlbumsView {
       result: this.#results.get(album.id),
       selected: this.#selected.has(album.id),
       open,
+      activity: this.#activity(album),
       disabled: this.#run !== null,
       personOf: (id) => this.#app.person(id),
       onSelect: (selected) => {
@@ -171,20 +184,18 @@ export class AlbumsView {
     });
   }
 
-  #renderFooter() {
-    const { footer } = this.#elements;
-    footer.hidden = !this.#albums?.length;
-    footer.replaceChildren(...(this.#run ? this.#runActions() : this.#selectionActions()));
+  /** What the current run is doing with an album: 'busy', 'waiting' or null. */
+  #activity({ id }) {
+    if (this.#run?.current === id) {
+      return 'busy';
+    }
+    return this.#run?.waiting.has(id) ? 'waiting' : null;
   }
 
-  #runActions() {
-    const { total, done, text, stopping } = this.#run;
-    return [
-      h('div', { class: 'progress' },
-        h('span', { role: 'status' }, stopping ? 'Wordt gestopt' : text),
-        h('progress', { max: total, value: done, 'aria-label': 'Voortgang' })),
-      h('button', { disabled: stopping, onclick: () => this.#stop() }, 'Stoppen'),
-    ];
+  #renderFooter() {
+    const { footer } = this.#elements;
+    footer.hidden = !this.#progressPanel && !this.#albums?.length;
+    footer.replaceChildren(...(this.#progressPanel ? [this.#progressPanel.element] : this.#selectionActions()));
   }
 
   #selectionActions() {
@@ -209,8 +220,10 @@ export class AlbumsView {
   async #fetch() {
     this.#busy = true;
     this.#error = null;
+    this.#progressPanel = new ProgressPanel({ title: 'Albums ophalen', text: 'Albums lezen uit Synology en vergelijken met Immich' });
     this.#renderHeader();
     this.#renderNotice();
+    this.#renderFooter();
     try {
       const result = await withOtp(this.#person.name, (otp) => call('fetchAlbums', this.#person.id, otp));
       if (result) {
@@ -220,6 +233,7 @@ export class AlbumsView {
       this.#error = error.message;
     }
     this.#busy = false;
+    this.#progressPanel = null;
     this.#refresh();
   }
 
@@ -261,10 +275,16 @@ export class AlbumsView {
   }
 
   async #start(chosen, { apply, uploadMissing = false }) {
-    this.#run = { apply, total: chosen.length, done: 0, text: 'Verbinding maken', stopping: false };
+    const ids = chosen.map(({ id }) => id);
+    const name = apply ? 'Overzetten' : 'Proefronde';
+    this.#run = { name, waiting: new Set(ids), current: null };
+    this.#progressPanel = new ProgressPanel({
+      title: `${name} van ${countAlbums(ids.length)}`,
+      text: 'Verbinding maken',
+      onStop: () => call('cancel'),
+    });
     this.#error = null;
     this.#summary = null;
-    const ids = chosen.map(({ id }) => id);
     ids.forEach((id) => this.#results.delete(id));
     this.#app.setRunning(true);
     this.#refresh();
@@ -281,14 +301,9 @@ export class AlbumsView {
       this.#error = error.message;
     }
     this.#run = null;
+    this.#progressPanel = null;
     this.#app.setRunning(false);
     this.#refresh();
-  }
-
-  async #stop() {
-    this.#run.stopping = true;
-    this.#renderFooter();
-    await call('cancel');
   }
 
   /** Rows for a spreadsheet: album, file, person, capture time and why it was not copied. */
