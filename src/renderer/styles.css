@@ -120,7 +120,7 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
 /* Albums */
 
 .albums { flex: 1; min-height: 0; padding-inline: 28px; overflow-y: auto; }
-.empty { max-width: 52ch; padding-block: 32px; color: var(--soft); }
+.empty { display: grid; gap: 14px; max-width: 64ch; padding-block: 32px; color: var(--soft); }
 
 .album {
   display: grid;

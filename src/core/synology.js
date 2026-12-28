@@ -77,16 +77,25 @@ export class Synology {
     await this.#auth({ api: 'SYNO.API.Auth', version: 6, method: 'logout', _sid: sid }).catch(() => {});
   }
 
-  /** Albums created by this user. */
-  async ownAlbums(signal) {
-    const albums = await this.#list('SYNO.Foto.Browse.Album', 5, 500, {
+  /** Albums created by this user. Synology leaves out albums that others shared. */
+  ownAlbums(signal) {
+    return this.#list('SYNO.Foto.Browse.Album', 'list', 5, 500, {
       additional: JSON.stringify(['sharing_info']),
     }, signal);
-    return albums.filter((album) => Number(album.owner_user_id ?? this.userId) === this.userId);
+  }
+
+  /** Explains an empty list: names of what this user can see but did not create as an album. */
+  async otherSources() {
+    const names = (promise) => promise.then((list) => list.map(({ name }) => name), () => []);
+    const [sharedAlbums, sharedSpaceFolders] = await Promise.all([
+      names(this.#list('SYNO.Foto.Sharing.Misc', 'list_shared_with_me_album', 2, 500)),
+      names(this.#list('SYNO.FotoTeam.Browse.Folder', 'list', 2, 500)),
+    ]);
+    return { sharedAlbums, sharedSpaceFolders: sharedSpaceFolders.map((name) => name.replace(/^\//, '')) };
   }
 
   items(albumId, signal) {
-    return this.#list('SYNO.Foto.Browse.Item', 6, 1000, {
+    return this.#list('SYNO.Foto.Browse.Item', 'list', 6, 1000, {
       album_id: albumId,
       additional: JSON.stringify(['thumbnail']),
     }, signal);
@@ -114,11 +123,11 @@ export class Synology {
       ?? await this.#http.sha1(this.#entry(byItem), { signal });
   }
 
-  async #list(api, maxVersion, limit, params, signal) {
+  async #list(api, method, maxVersion, limit, params = {}, signal = undefined) {
     const version = await this.#version(api, maxVersion);
     const result = [];
     for (;;) {
-      const page = await this.#call(api, 'list', version, { ...params, offset: result.length, limit }, signal);
+      const page = await this.#call(api, method, version, { ...params, offset: result.length, limit }, signal);
       result.push(...page.list ?? []);
       if ((page.list?.length ?? 0) < limit) {
         return result;

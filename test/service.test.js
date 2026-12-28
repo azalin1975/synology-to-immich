@@ -91,6 +91,20 @@ test('lists only the albums of the chosen person', async () => {
   assert.deepEqual(albums[0].sharedWith, ['Inge', 'opa']);
 });
 
+test('keeps albums when Synology reports another owner id than that of the user', async () => {
+  Object.assign(servers.albums[0], { owner_user_id: 0, creator: 1 });
+  const { albums, otherSources } = await service.fetchAlbums(ids.alex);
+  assert.equal(albums.length, 3);
+  assert.equal(otherSources, null);
+});
+
+test('explains what is visible when somebody has no albums', async () => {
+  servers.albums.length = 0;
+  const { albums, otherSources } = await service.fetchAlbums(ids.alex);
+  assert.equal(albums.length, 0);
+  assert.deepEqual(otherSources, { sharedAlbums: ['Vakantie'], sharedSpaceFolders: ['Kerst 2012'] });
+});
+
 test('dry run finds the photos but writes nothing', async () => {
   const [result] = await copy([1], false);
   assert.equal(servers.writes.length, 0);

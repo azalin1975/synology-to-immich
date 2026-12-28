@@ -1,7 +1,7 @@
 {
   "name": "synology-to-immich",
   "productName": "Synology to Immich",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Copies albums from Synology Photos to Immich, including sharing and photos added by several people",
   "private": true,
   "type": "module",
