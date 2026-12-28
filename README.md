@@ -23,10 +23,10 @@ Not copied: public links, comments and the conditions of conditional albums (the
 
 ## Install on Ubuntu or Debian
 
+Download the `.deb` file of the latest [release](https://github.com/azalin1975/synology-to-immich/releases/latest) and install it:
+
 ```bash
-npm install
-npm run dist
-sudo apt install ./dist/synology-to-immich_1.0.0_amd64.deb
+sudo apt install ./synology-to-immich_*_amd64.deb
 ```
 
 ## Development
@@ -37,6 +37,7 @@ Requires Node.js 22 or newer.
 npm install
 npm test
 npm start
+npm run dist # builds the .deb file in dist
 ```
 
 Ubuntu 24.04 blocks the Electron sandbox for apps that are not installed. If `npm start` reports a `chrome-sandbox` problem, run this once after every `npm install`:
@@ -45,6 +46,15 @@ Ubuntu 24.04 blocks the Electron sandbox for apps that are not installed. If `np
 sudo chown root node_modules/electron/dist/chrome-sandbox
 sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 ```
+
+### Publish a new version
+
+```bash
+npm version minor # or patch, or major
+git push --follow-tags
+```
+
+GitHub Actions then tests the code, builds the package and publishes it as a release.
 
 | Folder | Contents |
 | --- | --- |
