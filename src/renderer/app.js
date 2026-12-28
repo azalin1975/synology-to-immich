@@ -1,3 +1,4 @@
+import { AboutView } from './about-view.js';
 import { AlbumsView, dot } from './albums-view.js';
 import { call } from './backend.js';
 import { h } from './dom.js';
@@ -9,12 +10,14 @@ const COLORS = ['#2a84a4', '#e08e0b', '#7a4fa3', '#4c9a5b', '#c2577e', '#5b7be0'
 class App {
   settings = null;
   #running = false;
-  #current = 'settings'; // 'settings' or a person id
+  #current = 'settings'; // 'settings', 'about' or a person id
   #settingsView = new SettingsView(this);
+  #aboutView;
   #albumViews = new Map(); // person id => AlbumsView
 
   async start() {
     window.api.onProgress((event) => this.#albumViews.get(this.#current)?.onProgress(event));
+    this.#aboutView = new AboutView(await call('getAbout'));
     this.settings = await call('getSettings');
     this.#current = this.#albumMakers()[0]?.id ?? 'settings';
     this.renderSidebar();
@@ -61,7 +64,7 @@ class App {
       h('div', { class: 'nav-people' }, makers.length > 0
         ? makers.map((person) => link(person.id, dot(person), person.name))
         : h('p', { class: 'nav-empty' }, 'Voeg bij Instellingen iemand met een Synology-account toe.')),
-      link('settings', 'Instellingen'));
+      h('div', { class: 'nav-app' }, link('settings', 'Instellingen'), link('about', 'Over dit programma')));
   }
 
   renderMain() {
@@ -76,6 +79,9 @@ class App {
   #view() {
     if (this.#current === 'settings') {
       return this.#settingsView;
+    }
+    if (this.#current === 'about') {
+      return this.#aboutView;
     }
     if (!this.#albumViews.has(this.#current)) {
       this.#albumViews.set(this.#current, new AlbumsView(this, this.person(this.#current)));

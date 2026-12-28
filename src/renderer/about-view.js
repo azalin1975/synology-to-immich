@@ -1,0 +1,30 @@
+import { call } from './backend.js';
+import { h } from './dom.js';
+
+export class AboutView {
+  #about;
+
+  constructor(about) {
+    this.#about = about;
+  }
+
+  render() {
+    const { version, electron, dataFolder } = this.#about;
+    const link = (name, text) => h('button', { class: 'quiet', onclick: () => call('openLink', name) }, text);
+    return [
+      h('header', { class: 'page-header' }, h('h1', {}, 'Over dit programma')),
+      h('div', { class: 'about' },
+        h('div', { class: 'about-title' },
+          h('img', { src: 'icon.svg', alt: '', width: 72, height: 72 }),
+          h('div', {}, h('h2', {}, 'Synology to Immich'), h('p', {}, `Versie ${version}`))),
+        h('p', {}, 'Zet albums uit Synology Photos over naar Immich, met de personen met wie ze gedeeld zijn en de foto\'s die anderen hebben toegevoegd.'),
+        h('p', {}, 'Het programma koppelt alleen foto\'s die al in Immich staan. Het uploadt, wijzigt of verwijdert geen foto\'s en leest alleen uit Synology.'),
+        h('dl', {},
+          h('dt', {}, 'Gemaakt door'), h('dd', {}, 'Alex van Niel'),
+          h('dt', {}, 'Instellingen staan in'), h('dd', { class: 'path' }, dataFolder),
+          h('dt', {}, 'Gebouwd met'), h('dd', {}, `Electron ${electron}`)),
+        h('div', { class: 'about-links' }, link('releases', 'Versies en wijzigingen'), link('source', 'Broncode op GitHub')),
+        h('p', { class: 'explanation' }, 'Dit programma hoort niet bij Synology of Immich.')),
+    ];
+  }
+}
