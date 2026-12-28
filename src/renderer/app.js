@@ -4,6 +4,7 @@ import { call } from './backend.js';
 import { h } from './dom.js';
 import { personDot } from './person-dot.js';
 import { SettingsView } from './settings-view.js';
+import { UpdateNotice } from './update-notice.js';
 
 // Clearly different from each other, also for people who are color blind
 const COLORS = ['#2a84a4', '#e08e0b', '#7a4fa3', '#4c9a5b', '#c2577e', '#5b7be0', '#8a6d3b', '#2fa39a'];
@@ -15,15 +16,25 @@ export class App {
   #current = 'settings'; // 'settings', 'about' or a person id
   #settingsView = new SettingsView(this);
   #aboutView;
+  #updateNotice = new UpdateNotice();
   #albumViews = new Map(); // person id => AlbumsView
 
   async start() {
     window.api.onProgress((event) => this.#albumViews.get(this.#current)?.onProgress(event));
-    this.#aboutView = new AboutView(await call('getAbout'));
+    this.#aboutView = new AboutView(await call('getAbout'), () => this.checkForUpdate());
     this.settings = await call('getSettings');
     this.#current = this.#albumMakers()[0]?.id ?? 'settings';
     this.renderSidebar();
     this.renderMain();
+    // Without internet the app works as usual. The user can check again under Over dit programma
+    this.checkForUpdate().catch(() => {});
+  }
+
+  /** Returns the newer version, or null when this is the latest one. */
+  async checkForUpdate() {
+    const version = await this.#updateNotice.check();
+    this.renderSidebar();
+    return version;
   }
 
   get people() {
@@ -55,6 +66,7 @@ export class App {
       h('div', { class: 'nav-people' }, makers.length > 0
         ? makers.map((person) => this.#navLink(person.id, personDot(person), person.name))
         : h('p', { class: 'nav-empty' }, 'Voeg bij Instellingen iemand met een Synology-account toe.')),
+      ...this.#updateNotice.render(this.#running),
       h('div', { class: 'nav-app' }, this.#navLink('settings', 'Instellingen'), this.#navLink('about', 'Over dit programma')));
   }
 

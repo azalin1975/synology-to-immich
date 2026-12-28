@@ -1,7 +1,10 @@
 import { app, BrowserWindow, dialog, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { AppError } from '../core/app-error.js';
 import { AlbumLinks } from './album-links.js';
+import { AppUpdater } from './app-updater.js';
+import { installPackage } from './install-package.js';
 import { registerHandlers } from './ipc-handlers.js';
 import { saveCsv } from './save-csv.js';
 import { Service } from './service.js';
@@ -11,10 +14,12 @@ import { createVault } from './vault.js';
 const PAGE = join(import.meta.dirname, '../renderer/index.html');
 
 const REPOSITORY = 'https://github.com/azalin1975/synology-to-immich';
+const LATEST_RELEASE = 'https://api.github.com/repos/azalin1975/synology-to-immich/releases/latest';
 const LINKS = { source: REPOSITORY, releases: `${REPOSITORY}/releases` };
 
 let window = null;
 let service = null;
+const updater = new AppUpdater({ currentVersion: app.getVersion(), releaseUrl: LATEST_RELEASE, install: installPackage });
 
 const handlers = {
   getSettings: () => service.getSettings(),
@@ -32,9 +37,22 @@ const handlers = {
     electron: process.versions.electron,
     dataFolder: app.getPath('userData'),
   }),
+  checkForUpdate: () => updater.check(),
+  installUpdate,
+  cancelUpdate: () => updater.cancel(),
   // Only known links, so the interface can never open something else
   openLink: (name) => Object.hasOwn(LINKS, name) && shell.openExternal(LINKS[name]),
 };
+
+/** Restarts the app after the update, so it may not be copying photos. */
+async function installUpdate() {
+  if (service.isRunning) {
+    throw new AppError('busy');
+  }
+  await updater.update((event) => window?.webContents.send('update-progress', event));
+  app.relaunch();
+  app.quit();
+}
 
 function createWindow() {
   window = new BrowserWindow({
@@ -74,7 +92,9 @@ function logOutBeforeQuit(event) {
   event.preventDefault();
   const closing = service.close();
   service = null;
-  Promise.race([closing, new Promise((resolve) => setTimeout(resolve, 2000))]).finally(() => app.quit());
+  Promise.race([closing, new Promise((resolve) => setTimeout(resolve, 2000))])
+    // Not immediately: Electron ignores quit() until it has handled that this event was prevented
+    .finally(() => setImmediate(() => app.quit()));
 }
 
 if (app.requestSingleInstanceLock()) {

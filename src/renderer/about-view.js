@@ -3,9 +3,12 @@ import { h } from './dom.js';
 
 export class AboutView {
   #about;
+  #checkForUpdate;
 
-  constructor(about) {
+  /** @param checkForUpdate returns the newer version, or null when this is the latest one */
+  constructor(about, checkForUpdate) {
     this.#about = about;
+    this.#checkForUpdate = checkForUpdate;
   }
 
   render() {
@@ -17,6 +20,7 @@ export class AboutView {
         h('div', { class: 'about-title' },
           h('img', { src: 'icon.svg', alt: '', width: 72, height: 72 }),
           h('div', {}, h('h2', {}, 'Synology to Immich'), h('p', {}, `Versie ${version}`))),
+        this.#updateCheck(),
         h('p', {}, 'Zet albums uit Synology Photos over naar Immich, met de personen met wie ze gedeeld zijn en de foto\'s die anderen hebben toegevoegd.'),
         h('p', {}, 'Het programma koppelt foto\'s die al in Immich staan. Foto\'s die daar ontbreken, kopieert het alleen als je dat bij het overzetten aanvinkt. Het wijzigt of verwijdert geen foto\'s en leest alleen uit Synology.'),
         h('dl', {},
@@ -26,5 +30,28 @@ export class AboutView {
         h('div', { class: 'about-links' }, link('releases', 'Versies en wijzigingen'), link('source', 'Broncode op GitHub')),
         h('p', { class: 'explanation' }, 'Dit programma hoort niet bij Synology of Immich.')),
     ];
+  }
+
+  #updateCheck() {
+    const result = h('span', { role: 'status' });
+    const button = h('button', {
+      onclick: async () => {
+        button.disabled = true;
+        result.className = '';
+        result.textContent = 'Bezig met zoeken';
+        try {
+          const version = await this.#checkForUpdate();
+          result.textContent = version
+            ? `Versie ${version} is beschikbaar. Klik links op Downloaden.`
+            : 'Je hebt de nieuwste versie.';
+        } catch (error) {
+          result.className = 'error';
+          result.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      },
+    }, 'Zoeken naar updates');
+    return h('div', { class: 'update-check' }, button, result);
   }
 }
