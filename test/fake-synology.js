@@ -7,6 +7,7 @@ export class FakeSynology {
   downloads = 0;
   albums;
   space;
+  files = {}; // user id => files in the home folder, as { path, content, mtime }
   sessions = new Map(); // session id => user id
   #logins;
   #trusted = new Set(); // device ids
@@ -64,6 +65,10 @@ export class FakeSynology {
         return page([{ name: '/Kerst 2012' }]);
       case 'SYNO.Foto.Browse.Item':
         return page(this.#items(user, query).map(publicItem));
+      case 'SYNO.FileStation.List':
+        return this.#listFolder(this.files[user] ?? [], query);
+      case 'SYNO.FileStation.Download':
+        return this.#downloadFile(this.files[user] ?? [], query);
       default:
         return this.#download(query);
     }
@@ -72,6 +77,34 @@ export class FakeSynology {
   /** Without an album these are all photos in the Personal Space of the user. */
   #items(user, { album_id: albumId }) {
     return albumId ? this.albums.find(({ id }) => id === Number(albumId)).items : this.space[user] ?? [];
+  }
+
+  /** Folders exist when there is a file in them. */
+  #listFolder(files, { folder_path: quotedPath, offset, limit }) {
+    const folder = `${JSON.parse(quotedPath)}/`;
+    const inside = files.filter(({ path }) => path.startsWith(folder));
+    if (inside.length === 0) {
+      return failure(408);
+    }
+    const names = new Set(inside.map(({ path }) => path.slice(folder.length).split('/')[0]));
+    const entries = [...names].map((name) => {
+      const file = inside.find(({ path }) => path === folder + name);
+      return {
+        path: folder + name,
+        name,
+        isdir: !file,
+        additional: file ? { size: file.content.length, time: { mtime: file.mtime } } : { size: 0, time: { mtime: 0 } },
+      };
+    });
+    const start = Number(offset);
+    return { success: true, data: { total: entries.length, offset: start, files: entries.slice(start, start + Number(limit)) } };
+  }
+
+  #downloadFile(files, { path: quotedPaths }) {
+    this.downloads++;
+    const [path] = JSON.parse(quotedPaths);
+    const file = files.find((candidate) => candidate.path === path);
+    return file ? Buffer.from(file.content) : failure(408);
   }
 
   #download(query) {

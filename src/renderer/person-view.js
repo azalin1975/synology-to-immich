@@ -1,8 +1,9 @@
 import { AlbumsView } from './albums-view.js';
 import { h } from './dom.js';
+import { MOMENTS, PERSONAL_SPACE } from './space-sources.js';
 import { SpaceView } from './space-view.js';
 
-const TABS = { albums: 'Albums', space: 'Persoonlijke ruimte' };
+const TABS = { albums: 'Albums', space: 'Persoonlijke ruimte', moments: 'Moments' };
 
 /** Everything that can be copied for one person, with a tab for each kind. */
 export class PersonView {
@@ -12,7 +13,11 @@ export class PersonView {
   #tabs = null;
 
   constructor(app, person) {
-    this.#views = { albums: new AlbumsView(app, person), space: new SpaceView(app, person) };
+    this.#views = {
+      albums: new AlbumsView(app, person),
+      space: new SpaceView(app, person, PERSONAL_SPACE),
+      moments: new SpaceView(app, person, MOMENTS),
+    };
   }
 
   render() {
@@ -25,7 +30,7 @@ export class PersonView {
     this.#views[this.#current].onProgress(event);
   }
 
-  /** The other tab cannot be opened during a run, because it would not show the progress. */
+  /** Another tab cannot be opened during a run, because it would not show the progress. */
   setRunning(running) {
     this.#running = running;
     this.#renderTabs();

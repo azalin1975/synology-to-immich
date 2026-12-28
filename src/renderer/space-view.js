@@ -1,6 +1,6 @@
 import { call } from './backend.js';
 import { photos, size } from './counts.js';
-import { checkbox, openDialog } from './dialogs.js';
+import { checkbox, field, openDialog } from './dialogs.js';
 import { h } from './dom.js';
 import { missingReasonText } from './missing-reasons.js';
 import { withOtp } from './otp.js';
@@ -10,10 +10,12 @@ import { summarizeSpace } from './space-texts.js';
 const TRIAL_SIZE = 10; // photos
 const MAX_VISIBLE_FAILURES = 200; // the saved list contains all of them
 
-/** Uploads all photos in the Personal Space of one person. */
+/** Uploads all photos of one person from one source, as described in space-sources.js. */
 export class SpaceView {
   #app;
   #person;
+  #source;
+  #folder; // undefined when the source is not a folder
   #result = null;
   #summary = null;
   #error = null;
@@ -21,16 +23,21 @@ export class SpaceView {
   #processed = 0; // photos in this run
   #elements = {};
 
-  constructor(app, person) {
+  constructor(app, person, source) {
     this.#app = app;
     this.#person = person;
+    this.#source = source;
+    this.#folder = source.folder;
   }
 
   render() {
     this.#elements = {
-      header: h('header', { class: 'page-header' }, h('h1', {}, `Persoonlijke ruimte van ${this.#person.name}`)),
+      header: h('header', { class: 'page-header' }, h('h1', {}, `${this.#source.name} van ${this.#person.name}`)),
       notice: h('div', { class: 'notices', 'aria-live': 'polite' }),
-      content: h('div', { class: 'space' }),
+      content: h('div', { class: 'space' },
+        h('p', { class: 'explanation' }, this.#source.explanation(this.#person.name, this.#account.name)),
+        this.#folder !== undefined && this.#folderField(),
+        h('div', { class: 'space-result' })),
       footer: h('footer', { class: 'actions' }),
     };
     this.#refresh();
@@ -58,11 +65,34 @@ export class SpaceView {
     ].filter(Boolean));
   }
 
-  #renderContent() {
-    this.#elements.content.replaceChildren(
-      h('p', { class: 'explanation' },
-        `Zet alle foto's en video's uit de persoonlijke ruimte van ${this.#person.name} in het Immich-account van ${this.#account.name}, ook als ze niet in een album zitten. Wat al in Immich staat, wordt overgeslagen. De gedeelde ruimte hoort hier niet bij.`),
-      ...(this.#result ? this.#resultDetails(this.#result) : []));
+  #folderField() {
+    const element = field('Map in File Station', {
+      value: this.#folder,
+      spellcheck: 'false',
+      disabled: this.#progressPanel !== null,
+      oninput: ({ target }) => this.#changeFolder(target.value),
+    });
+    element.classList.add('folder');
+    return element;
+  }
+
+  /** The result of another folder says nothing about this one. */
+  #changeFolder(folder) {
+    this.#folder = folder;
+    this.#result = null;
+    this.#summary = null;
+    this.#error = null;
+    this.#refresh();
+  }
+
+  #renderResult() {
+    const { content } = this.#elements;
+    content.querySelector('.space-result').replaceChildren(...(this.#result ? this.#resultDetails(this.#result) : []));
+    // Only the result is replaced, so the field keeps the focus while somebody types
+    const input = content.querySelector('.folder input');
+    if (input) {
+      input.disabled = this.#progressPanel !== null;
+    }
   }
 
   #resultDetails(result) {
@@ -73,6 +103,7 @@ export class SpaceView {
       result.applied && ['Nu geüpload', result.uploaded],
       ['Nog te uploaden', result.remaining, result.remaining > 0 && size(result.remainingBytes)],
       failed.length > 0 && ['Niet te uploaden', failed.length],
+      result.ignored > 0 && ['Andere bestanden, overgeslagen', result.ignored],
     ].filter(Boolean);
     return [
       h('dl', { class: 'counts' }, rows.flatMap(([label, count, extra]) => [
@@ -112,7 +143,7 @@ export class SpaceView {
   async #confirm() {
     const { remaining, remainingBytes } = this.#result ?? {};
     const answer = await openDialog({
-      title: 'Persoonlijke ruimte uploaden naar Immich?',
+      title: `${this.#source.name} uploaden naar Immich?`,
       content: [
         h('p', {}, `De foto's komen in het Immich-account van ${this.#account.name}. In Synology verandert niets.`),
         this.#result
@@ -131,7 +162,7 @@ export class SpaceView {
 
   async #start({ apply, limit }) {
     this.#progressPanel = new ProgressPanel({
-      title: apply ? 'Persoonlijke ruimte uploaden naar Immich' : 'Proefronde',
+      title: apply ? `${this.#source.name} uploaden naar Immich` : 'Proefronde',
       text: 'Verbinding maken',
       onStop: () => call('cancel'),
     });
@@ -143,7 +174,7 @@ export class SpaceView {
     this.#refresh();
     try {
       const outcome = await withOtp(this.#person.name, (otp) =>
-        call('uploadSpace', { personId: this.#person.id, apply, limit, otp }));
+        call('uploadSpace', { personId: this.#person.id, folder: this.#folder, apply, limit, otp }));
       if (outcome) {
         this.#result = outcome.result;
         this.#summary = summarizeSpace(outcome.result, { apply, cancelled: outcome.cancelled });
@@ -178,7 +209,7 @@ export class SpaceView {
 
   #refresh() {
     this.#renderNotice();
-    this.#renderContent();
+    this.#renderResult();
     this.#renderFooter();
   }
 }

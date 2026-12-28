@@ -1,6 +1,6 @@
 # Synology to Immich
 
-Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person.
+Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person, and those that are still in the folder of Synology Moments.
 
 The app links photos that are already in Immich. Photos that are missing there are copied from Synology only when you ask for it. The app never changes or deletes photos, and it only reads from Synology.
 
@@ -45,6 +45,15 @@ The tab *Persoonlijke ruimte* of a person uploads every photo and video in their
 Photos that are already in Immich are skipped: those with the same name and size from about the same day, and those with the same name and capture time. Other photos are uploaded, and Immich itself refuses to store the same file twice. Photos in the trash of Immich stay there.
 
 An upload can be stopped, and a new one continues with what is still missing.
+
+### Moments
+
+Photos from the former Synology Moments may be in a folder that Synology Photos does not show. The tab *Moments* of a person uploads the photos and videos in that folder and its subfolders, in the same way as the Personal Space.
+
+- Fill in the folder as File Station shows it to that person, such as `/home/Moments` or `/home/Drive/Moments`. It has to be in their own home folder (`/home`), because only then it is certain whose photos they are.
+- The Synology account needs permission to use File Station.
+- Files that Immich does not accept as a photo or video are skipped and counted.
+- Synology only knows when these files were last changed. A photo for which that differs more than a day from the date in Immich counts as missing in a dry run. Immich recognizes it when it is uploaded, and does not store it twice.
 
 Not copied with albums: public links, comments and the conditions of conditional albums (their current photos are copied).
 

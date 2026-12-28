@@ -373,6 +373,18 @@ test('uploads the Personal Space of someone without an Immich account to the lin
   assert.equal(assets.at(-1).ownerId, 'u-familie');
 });
 
+test('uploads a folder in the home folder of a person', async () => {
+  servers.synology.files = { 1: [{ path: '/home/Drive/Moments/one.jpg', content: 'one', mtime: 1719835200 }] };
+  const { result } = await service.uploadSpace({ personId: ids.alex, folder: ' home/Drive/Moments/ ', apply: true }, () => {});
+  assert.deepEqual([result.uploaded, assets.at(-1).ownerId], [1, 'u-alex']);
+});
+
+test('refuses a folder outside the home folder, because the owner is not certain', async () => {
+  for (const folder of ['/photo', '/homes/inge/Moments', '/home/../photo', '']) {
+    await assert.rejects(service.uploadSpace({ personId: ids.alex, folder, apply: true }, () => {}), { code: 'folder-not-home' });
+  }
+});
+
 test('can copy again after a run that could not start', async () => {
   await service.saveServers({ synology: { url: servers.url }, immich: { url: '' } });
   await service.fetchAlbums(ids.alex);

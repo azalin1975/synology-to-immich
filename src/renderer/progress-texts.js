@@ -2,7 +2,8 @@ const number = (value) => value.toLocaleString('nl-NL');
 
 const STEPS = {
   connecting: () => 'Verbinding maken met Immich',
-  reading: (event) => `Lezen uit Synology${current(event)}`,
+  // The number of files in a folder is not known in advance
+  reading: (event) => `Lezen uit Synology${event.found ? `: ${number(event.found)} bestanden gevonden` : current(event)}`,
   loading: () => 'Foto\'s opzoeken in Immich',
   comparing: (event) => `Foto's vergelijken${current(event)}`,
   checking: (event) => `Ontbrekende foto's controleren${current(event)}`,

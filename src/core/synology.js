@@ -4,6 +4,8 @@ export const SHARED_SPACE_OWNER = 0; // Synology's owner id for the Shared Space
 
 const DEVICE_NAME = 'synology-to-immich';
 const SESSION_ERRORS = [106, 107, 119];
+const FOLDER_ERRORS = { 105: 'folder-no-access', 407: 'folder-no-access', 408: 'folder-not-found' };
+const SYSTEM_FOLDERS = ['@eaDir', '#recycle']; // thumbnails and the recycle bin
 const OTP_ERRORS = [403, 406];
 const LOGIN_ERRORS = {
   400: 'synology-password',
@@ -13,7 +15,7 @@ const LOGIN_ERRORS = {
   407: 'synology-blocked',
 };
 
-/** Read-only client for one Synology Photos user. */
+/** Read-only client for one Synology user, for Synology Photos and the files in the home folder. */
 export class Synology {
   userId = null;
   deviceId;
@@ -83,6 +85,28 @@ export class Synology {
   }
 
   /**
+   * All files in a folder and its subfolders, described like photos from Synology Photos.
+   * That program does not know these files, so their time is when the file was last changed.
+   * @param folder path in the home folder of this user, such as /home/Moments
+   * @param onFound receives the number of files found so far
+   */
+  async folderItems(folder, { signal, onFound = () => {} } = {}) {
+    const items = [];
+    const folders = [folder];
+    while (folders.length > 0) {
+      for (const entry of await this.#folderEntries(folders.pop(), signal)) {
+        if (!entry.isdir) {
+          items.push(this.#fileItem(entry));
+        } else if (!SYSTEM_FOLDERS.includes(entry.name)) {
+          folders.push(entry.path);
+        }
+      }
+      onFound(items.length);
+    }
+    return items;
+  }
+
+  /**
    * SHA-1 of the original file, or null when it cannot be downloaded.
    * @param onRead receives the number of bytes read so far
    */
@@ -93,16 +117,53 @@ export class Synology {
 
   /**
    * Chunks of the original file, or null when it cannot be downloaded.
-   * @param albumId null for a photo from the Personal Space of this user
+   * @param item from an album, the Personal Space or a folder
+   * @param albumId null for a photo that is not from an album
    */
   async download(item, albumId, signal) {
-    const [byUnit, byItem] = this.#downloadUrls(item, albumId);
-    const file = await this.#http.download(byUnit, { signal }) ?? await this.#http.download(byItem, { signal });
+    const urls = item.path ? [this.#fileUrl(item.path)] : this.#downloadUrls(item, albumId);
+    let file = null;
+    for (const url of urls) {
+      file ??= await this.#http.download(url, { signal });
+    }
     if (!file) {
       // An expired session looks the same as a missing file. This throws when the session has expired
       await this.#call('SYNO.Foto.UserInfo', 'me', 1, {}, signal);
     }
     return file;
+  }
+
+  async #folderEntries(folder, signal) {
+    try {
+      return await this.#list('SYNO.FileStation.List', 'list', 2, 1000, {
+        folder_path: JSON.stringify(folder),
+        additional: JSON.stringify(['size', 'time']),
+      }, signal);
+    } catch (error) {
+      const code = FOLDER_ERRORS[error.details?.code];
+      throw code ? new AppError(code, { folder }) : error;
+    }
+  }
+
+  #fileItem({ path, name, additional }) {
+    return {
+      path,
+      filename: name,
+      filesize: additional.size,
+      time: additional.time.mtime,
+      owner_user_id: this.userId, // everything in the home folder belongs to this user
+    };
+  }
+
+  #fileUrl(path) {
+    return this.#entry({
+      api: 'SYNO.FileStation.Download',
+      method: 'download',
+      version: 2,
+      path: JSON.stringify([path]),
+      mode: JSON.stringify('download'),
+      _sid: this.#sid,
+    });
   }
 
   /** Two ways to download the same file, because not every photo supports both. */
@@ -167,8 +228,9 @@ export class Synology {
     const result = [];
     for (;;) {
       const page = await this.#call(api, method, version, { ...params, offset: result.length, limit }, signal);
-      result.push(...page.list ?? []);
-      if ((page.list?.length ?? 0) < limit) {
+      const entries = page.list ?? page.files ?? []; // File Station uses another name than Synology Photos
+      result.push(...entries);
+      if (entries.length < limit) {
         return result;
       }
     }
