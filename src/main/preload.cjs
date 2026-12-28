@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const METHODS = [
   'getSettings', 'saveServers', 'saveSharedSpacePerson', 'savePerson', 'removePerson', 'checkPerson',
-  'fetchAlbums', 'copyAlbums', 'cancel', 'saveCsv', 'getAbout', 'openLink',
+  'fetchAlbums', 'copyAlbums', 'uploadSpace', 'cancel', 'saveCsv', 'getAbout', 'openLink',
 ];
 
 contextBridge.exposeInMainWorld('api', {

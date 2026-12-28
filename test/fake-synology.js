@@ -6,11 +6,14 @@ const failure = (code) => ({ success: false, error: { code } });
 export class FakeSynology {
   downloads = 0;
   albums;
+  space;
   sessions = new Map(); // session id => user id
   #logins;
   #trusted = new Set(); // device ids
 
-  constructor({ logins, albums }) {
+  /** @param space user id => photos in the Personal Space that are in no album */
+  constructor({ logins, albums, space = {} }) {
+    this.space = space;
     this.#logins = logins;
     this.albums = albums;
   }
@@ -60,15 +63,22 @@ export class FakeSynology {
       case 'SYNO.FotoTeam.Browse.Folder':
         return page([{ name: '/Kerst 2012' }]);
       case 'SYNO.Foto.Browse.Item':
-        return page(this.albums.find(({ id }) => id === Number(query.album_id)).items.map(publicItem));
+        return page(this.#items(user, query).map(publicItem));
       default:
         return this.#download(query);
     }
   }
 
+  /** Without an album these are all photos in the Personal Space of the user. */
+  #items(user, { album_id: albumId }) {
+    return albumId ? this.albums.find(({ id }) => id === Number(albumId)).items : this.space[user] ?? [];
+  }
+
   #download(query) {
     this.downloads++;
     const id = JSON.parse(query.unit_id ?? query.item_id)[0];
-    return Buffer.from(this.albums.flatMap(({ items }) => items).find((item) => item.id === id).content);
+    const items = query.album_id ? this.albums.flatMap((album) => album.items) : Object.values(this.space).flat();
+    const item = items.find((candidate) => candidate.id === id);
+    return item.content === null ? failure(120) : Buffer.from(item.content);
   }
 }

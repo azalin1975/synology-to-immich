@@ -3,10 +3,10 @@ const number = (value) => value.toLocaleString('nl-NL');
 const STEPS = {
   connecting: () => 'Verbinding maken met Immich',
   reading: (event) => `Lezen uit Synology${current(event)}`,
-  loading: () => 'Foto\'s uit dezelfde periode opzoeken in Immich',
+  loading: () => 'Foto\'s opzoeken in Immich',
   comparing: (event) => `Foto's vergelijken${current(event)}`,
   checking: (event) => `Ontbrekende foto's controleren${current(event)}`,
-  uploading: (event) => `Foto's kopiëren naar Immich${current(event)}`,
+  uploading: (event) => `Foto's kopiëren naar Immich${current(event)}${event.failed > 0 ? `, ${number(event.failed)} niet gelukt` : ''}`,
   // Added in large groups, so there is no current photo
   adding: ({ done, total }) => `Foto's toevoegen aan het album: ${number(done)} van ${number(total)}`,
 };

@@ -1,6 +1,6 @@
 # Synology to Immich
 
-Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people.
+Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person.
 
 The app links photos that are already in Immich. Photos that are missing there are copied from Synology only when you ask for it. The app never changes or deletes photos, and it only reads from Synology.
 
@@ -35,7 +35,18 @@ A photo is not copied, and the details of the album say why, when:
 
 Of a Live Photo only the photo is copied, not the video.
 
-Not copied: public links, comments and the conditions of conditional albums (their current photos are copied).
+### Personal Space
+
+The tab *Persoonlijke ruimte* of a person uploads every photo and video in their Personal Space to their Immich account, also those that are in no album. Folders are not copied, and the Shared Space is not included.
+
+1. Do a *Proefronde* first. It downloads nothing and shows how many photos are missing in Immich and how large they are together. Compare the total with Synology Photos.
+2. Choose *Uploaden naar Immich*. Tick *Eerst proberen met 10 foto's* to start small.
+
+Photos that are already in Immich are skipped: those with the same name and size from about the same day, and those with the same name and capture time. Other photos are uploaded, and Immich itself refuses to store the same file twice. Photos in the trash of Immich stay there.
+
+An upload can be stopped, and a new one continues with what is still missing.
+
+Not copied with albums: public links, comments and the conditions of conditional albums (their current photos are copied).
 
 ## Install on Ubuntu or Debian
 

@@ -1,6 +1,8 @@
 import { AppError } from '../core/app-error.js';
 import { Immich } from '../core/immich.js';
 import { Migration } from '../core/migration.js';
+import { PhotoUploader } from '../core/photo-uploader.js';
+import { SpaceUploader } from '../core/space-uploader.js';
 import { createHttpClient } from './create-http-client.js';
 import { SynologySessions } from './synology-sessions.js';
 
@@ -78,21 +80,33 @@ export class Service {
 
   /** Dry run unless apply is true. Missing photos are only uploaded when uploadMissing is true as well. Progress is reported while it runs. */
   async copyAlbums(request, onProgress) {
-    this.#requireIdle();
-    const run = new AbortController();
-    this.#run = run;
     const results = new Map(); // album id => result
-    try {
-      await this.#withImmichHttp((http) => this.#migrate(request, { http, signal: run.signal, results, onProgress }));
-      return { cancelled: false, results: [...results.values()] };
-    } catch (error) {
-      if (run.signal.aborted) {
-        return { cancelled: true, results: [...results.values()] };
-      }
-      throw error;
-    } finally {
-      this.#run = null;
-    }
+    const cancelled = await this.#runCancellable((http, signal) =>
+      this.#migrate(request, { http, signal, results, onProgress }));
+    return { cancelled, results: [...results.values()] };
+  }
+
+  /**
+   * Uploads the Personal Space of a person. Dry run unless apply is true.
+   * The result is null when it was cancelled before the photos were compared.
+   */
+  async uploadSpace({ personId, apply, limit, otp }, onProgress) {
+    const account = this.#immichAccountOf(personId);
+    let uploader = null;
+    const cancelled = await this.#runCancellable((http, signal) =>
+      this.#sessions.use(personId, otp, (synology) => {
+        uploader = new SpaceUploader({
+          synology,
+          account: { name: account.name, immich: this.#immich(account, http) },
+          photoUploader: new PhotoUploader({ synology, signal, onProgress }),
+          apply: apply === true,
+          limit,
+          signal,
+          onProgress,
+        });
+        return uploader.run();
+      }));
+    return { cancelled, result: uploader?.result ?? null };
   }
 
   cancel() {
@@ -105,12 +119,36 @@ export class Service {
     await this.#sessions.closeAll();
   }
 
-  /** Fills results while it runs, so they are also available after cancelling. */
-  async #migrate({ personId, albumIds, apply, uploadMissing, otp }, { http, signal, results, onProgress }) {
+  /** Only one run at a time. Returns whether it was cancelled. */
+  async #runCancellable(task) {
+    this.#requireIdle();
+    const run = new AbortController();
+    this.#run = run;
+    try {
+      await this.#withImmichHttp((http) => task(http, run.signal));
+      return false;
+    } catch (error) {
+      if (run.signal.aborted) {
+        return true;
+      }
+      throw error;
+    } finally {
+      this.#run = null;
+    }
+  }
+
+  /** The settings of the Immich account that the photos of this person go to. */
+  #immichAccountOf(personId) {
     const account = this.#settings.immichPerson(personId);
     if (!account.immichApiKey) {
       throw new AppError('no-api-key', { name: account.name });
     }
+    return account;
+  }
+
+  /** Fills results while it runs, so they are also available after cancelling. */
+  async #migrate({ personId, albumIds, apply, uploadMissing, otp }, { http, signal, results, onProgress }) {
+    this.#immichAccountOf(personId); // fails before the login when there is no account
     const all = this.#albums.get(personId) ?? [];
     const selected = all.filter(({ id }) => albumIds.includes(id));
 
