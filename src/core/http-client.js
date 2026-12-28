@@ -2,10 +2,13 @@ import http from 'node:http';
 import https from 'node:https';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { AppError } from './errors.js';
+import { AppError } from './app-error.js';
 
 const IDLE_TIMEOUT = 180_000; // large videos may take long, but must keep moving
 const MAX_ATTEMPTS = 4;
+
+const isTemporary = ({ code, details }) =>
+  code === 'connection' || details?.status === 429 || details?.status >= 500;
 
 /** HTTP client for one server, with retries for temporary errors. */
 export class HttpClient {
@@ -26,8 +29,7 @@ export class HttpClient {
       try {
         return await this.#jsonOnce(method, url, { headers, body, signal });
       } catch (error) {
-        const temporary = error.code === 'connection' || error.details?.status === 429 || error.details?.status >= 500;
-        if (!retry || !temporary || attempt >= MAX_ATTEMPTS) {
+        if (!retry || !isTemporary(error) || attempt >= MAX_ATTEMPTS) {
           throw error;
         }
         await sleep(attempt * this.#retryDelay, undefined, { signal }).catch(() => {
@@ -62,20 +64,21 @@ export class HttpClient {
     const response = await this.#open(method, url, options);
     const chunks = [];
     await this.#read(response, url, options.signal, (chunk) => chunks.push(chunk));
-    const text = Buffer.concat(chunks).toString('utf8');
-    const status = response.statusCode;
+    return this.#parse(Buffer.concat(chunks).toString('utf8'), response, new URL(url).host);
+  }
 
+  #parse(text, { statusCode: status, headers }, host) {
     let data = null;
     try {
       data = text === '' ? null : JSON.parse(text);
     } catch {
       if (status < 400) {
-        throw new AppError('unexpected-response', { host: new URL(url).host, status });
+        throw new AppError('unexpected-response', { host, status });
       }
     }
     if (status >= 300) {
-      const message = data?.message ?? response.headers.location ?? '';
-      throw new AppError('http', { host: new URL(url).host, status, message: [message].flat().join(', ') });
+      const message = data?.message ?? headers.location ?? '';
+      throw new AppError('http', { host, status, message: [message].flat().join(', ') });
     }
     return data;
   }

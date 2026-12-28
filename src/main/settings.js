@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError } from '../core/errors.js';
+import { AppError } from '../core/app-error.js';
 import { readJson, writeJson } from './json-file.js';
 
 const SECRETS = ['synologyPassword', 'synologyDeviceId', 'immichApiKey'];
@@ -91,43 +91,15 @@ export class Settings {
     await this.#save();
   }
 
-  /** Empty secrets are left as they were, because the interface never receives them. */
-  async savePerson({ id, name, synologyUsername, synologyPassword, immichApiKey, immichPersonId }) {
-    const cleanName = String(name ?? '').trim();
-    const username = String(synologyUsername ?? '').trim();
-    if (cleanName === '') {
-      throw new AppError('name-required');
+  /** Adds a person when the id is unknown. Returns the id. */
+  async savePerson({ id, synologyPassword, immichApiKey, ...input }) {
+    const values = this.#validatePerson(id, input);
+    const person = this.#data.people.find((candidate) => candidate.id === id) ?? this.#addPerson();
+    if (person.synologyUsername !== values.synologyUsername) {
+      this.#forgetSynologyLogin(person);
     }
-    const others = this.#data.people.filter((person) => person.id !== id);
-    if (username && others.some((person) => person.synologyUsername.toLowerCase() === username.toLowerCase())) {
-      throw new AppError('username-in-use', { username });
-    }
-    const linkedTo = immichPersonId ? this.person(immichPersonId) : null;
-    if (linkedTo && (linkedTo.id === id || linkedTo.immichPersonId || others.some((o) => o.immichPersonId === id))) {
-      throw new AppError('invalid-link', { name: cleanName, target: linkedTo.name });
-    }
-
-    let person = this.#data.people.find((candidate) => candidate.id === id);
-    if (!person) {
-      person = { id: randomUUID(), synologyUsername: '', synologyUserId: null };
-      this.#data.people.push(person);
-      this.#secrets.set(person.id, {});
-    }
-    const secrets = this.#secrets.get(person.id);
-    if (person.synologyUsername !== username) {
-      person.synologyUserId = null;
-      delete secrets.synologyPassword;
-      delete secrets.synologyDeviceId;
-    }
-    Object.assign(person, { name: cleanName, synologyUsername: username, immichPersonId: linkedTo?.id ?? null });
-    if (synologyPassword) {
-      secrets.synologyPassword = synologyPassword;
-    }
-    if (linkedTo) {
-      delete secrets.immichApiKey;
-    } else if (immichApiKey?.trim()) {
-      secrets.immichApiKey = immichApiKey.trim();
-    }
+    Object.assign(person, values);
+    this.#updateSecrets(person, { synologyPassword, immichApiKey });
     await this.#save();
     return person.id;
   }
@@ -148,6 +120,53 @@ export class Settings {
       this.#data.sharedSpacePersonId = null;
     }
     await this.#save();
+  }
+
+  /** Returns the cleaned values, or throws when they cannot be saved. */
+  #validatePerson(id, { name, synologyUsername, immichPersonId }) {
+    const cleanName = String(name ?? '').trim();
+    const username = String(synologyUsername ?? '').trim();
+    if (cleanName === '') {
+      throw new AppError('name-required');
+    }
+    const others = this.#data.people.filter((person) => person.id !== id);
+    if (username && others.some((person) => person.synologyUsername.toLowerCase() === username.toLowerCase())) {
+      throw new AppError('username-in-use', { username });
+    }
+    // Links are one level deep: always to somebody with an own Immich account
+    const linkedTo = immichPersonId ? this.person(immichPersonId) : null;
+    const isLinkedTo = others.some((person) => person.immichPersonId === id);
+    if (linkedTo && (linkedTo.id === id || linkedTo.immichPersonId || isLinkedTo)) {
+      throw new AppError('invalid-link', { name: cleanName, target: linkedTo.name });
+    }
+    return { name: cleanName, synologyUsername: username, immichPersonId: linkedTo?.id ?? null };
+  }
+
+  #addPerson() {
+    const person = { id: randomUUID(), synologyUsername: '', synologyUserId: null };
+    this.#data.people.push(person);
+    this.#secrets.set(person.id, {});
+    return person;
+  }
+
+  #forgetSynologyLogin(person) {
+    person.synologyUserId = null;
+    const secrets = this.#secrets.get(person.id);
+    delete secrets.synologyPassword;
+    delete secrets.synologyDeviceId;
+  }
+
+  /** Empty secrets are left as they were, because the interface never receives them. */
+  #updateSecrets({ id, immichPersonId }, { synologyPassword, immichApiKey }) {
+    const secrets = this.#secrets.get(id);
+    if (synologyPassword) {
+      secrets.synologyPassword = synologyPassword;
+    }
+    if (immichPersonId) {
+      delete secrets.immichApiKey; // the account of somebody else is used
+    } else if (immichApiKey?.trim()) {
+      secrets.immichApiKey = immichApiKey.trim();
+    }
   }
 
   async #save() {

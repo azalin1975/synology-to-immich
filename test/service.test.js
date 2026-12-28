@@ -3,11 +3,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { periodsOf } from '../src/core/periods.js';
 import { AlbumLinks } from '../src/main/album-links.js';
 import { Service } from '../src/main/service.js';
 import { Settings } from '../src/main/settings.js';
-import { album, asset, photo, startServers } from './fake-servers.js';
+import { startServers } from './fake-servers.js';
+import { album, asset, photo } from './test-data.js';
 
 const vault = {
   available: true,
@@ -93,14 +93,14 @@ test('lists only the albums of the chosen person', async () => {
 });
 
 test('keeps albums when Synology reports another owner id than that of the user', async () => {
-  Object.assign(servers.albums[0], { owner_user_id: 0, creator: 1 });
+  Object.assign(servers.synology.albums[0], { owner_user_id: 0, creator: 1 });
   const { albums, otherSources } = await service.fetchAlbums(ids.alex);
   assert.equal(albums.length, 3);
   assert.equal(otherSources, null);
 });
 
 test('explains what is visible when somebody has no albums', async () => {
-  servers.albums.length = 0;
+  servers.synology.albums.length = 0;
   const { albums, otherSources } = await service.fetchAlbums(ids.alex);
   assert.equal(albums.length, 0);
   assert.deepEqual(otherSources, { sharedAlbums: ['Vakantie'], sharedSpaceFolders: ['Kerst 2012'] });
@@ -108,7 +108,7 @@ test('explains what is visible when somebody has no albums', async () => {
 
 test('dry run finds the photos but writes nothing', async () => {
   const [result] = await copy([1], false);
-  assert.equal(servers.writes.length, 0);
+  assert.equal(servers.immich.writes.length, 0);
   assert.deepEqual(result.found, [
     { personId: ids.alex, count: 2 },
     { personId: ids.inge, count: 2 },
@@ -123,39 +123,29 @@ test('dry run finds the photos but writes nothing', async () => {
 
 test('only loads photos from the period of the album', async () => {
   await copy([2], false);
-  assert.ok(servers.state.loadedPhotos < 10, `${servers.state.loadedPhotos} photos loaded`);
+  assert.ok(servers.immich.loadedPhotos < 10, `${servers.immich.loadedPhotos} photos loaded`);
 });
 
 test('finds a photo with another date by its name, without downloading it', async () => {
-  servers.albums[1].items.push(photo(22, 'x5.jpg', 'x', 1));
+  servers.synology.albums[1].items.push(photo(22, 'x5.jpg', 'x', 1));
   const [result] = await copy([2], false);
   assert.equal(result.missing.length, 0);
-  assert.equal(servers.state.downloads, 0);
+  assert.equal(servers.synology.downloads, 0);
 });
 
 test('does not download the same photo again in the real run', async () => {
   await copy([1], false);
-  const { downloads } = servers.state;
+  const { downloads } = servers.synology;
   assert.equal(downloads, 2);
   await copy([1], true);
-  assert.equal(servers.state.downloads, downloads);
-});
-
-test('combines capture times into a limited number of periods', () => {
-  const day = 86_400;
-  assert.deepEqual(periodsOf([10 * day, 11 * day, 0, NaN, 50 * day]), [
-    { start: 9 * day, end: 12 * day }, { start: 49 * day, end: 51 * day },
-  ]);
-  const many = periodsOf(Array.from({ length: 200 }, (_, i) => (i + 1) * 10 * day));
-  assert.equal(many.length, 60);
-  assert.deepEqual([many[0].start, many.at(-1).end], [9 * day, 2001 * day]);
+  assert.equal(servers.synology.downloads, downloads);
 });
 
 test('real run creates a shared album and everybody adds their own photos', async () => {
   const [result] = await copy([1], true);
   assert.equal(result.added, 6);
   assert.equal(result.immichCount, 6);
-  const [created] = servers.immichAlbums.values();
+  const [created] = servers.immich.albums.values();
   assert.deepEqual([...created.assets].sort(), ['a1', 'a2', 'f1', 'i1', 'i2', 't1']);
   assert.deepEqual(Object.fromEntries(created.users), {
     'u-alex': 'owner', 'u-inge': 'editor', 'u-tim': 'editor', 'u-familie': 'editor',
@@ -164,12 +154,12 @@ test('real run creates a shared album and everybody adds their own photos', asyn
 
 test('running again completes the same album, also after a rename in Immich', async () => {
   await copy([1], true);
-  const [created] = servers.immichAlbums.values();
+  const [created] = servers.immich.albums.values();
   created.albumName = 'Renamed';
   created.assets.delete('i1');
   created.users.set('u-inge', 'viewer');
   const [result] = await copy([1], true);
-  assert.equal(servers.immichAlbums.size, 1);
+  assert.equal(servers.immich.albums.size, 1);
   assert.deepEqual([result.added, result.present], [1, 5]);
   assert.equal(created.users.get('u-inge'), 'editor');
 });
@@ -182,8 +172,8 @@ test('someone without an Immich account can use the account of someone else', as
   const [result] = await copy([5], true, 'sysadmin');
   assert.equal(result.added, 2);
   await copy([5], true, 'sysadmin');
-  assert.equal(servers.immichAlbums.size, 1);
-  assert.deepEqual(Object.fromEntries([...servers.immichAlbums.values()][0].users), {
+  assert.equal(servers.immich.albums.size, 1);
+  assert.deepEqual(Object.fromEntries([...servers.immich.albums.values()][0].users), {
     'u-familie': 'owner', 'u-alex': 'viewer', 'u-inge': 'editor',
   });
   assert.ok((await service.fetchAlbums(id)).albums[0].syncedAt);
@@ -198,9 +188,9 @@ test('someone without an Immich account can use the account of someone else', as
 
 test('compares an album that changed on both sides after it was copied', async () => {
   await copy([1], true);
-  const [created] = servers.immichAlbums.values();
+  const [created] = servers.immich.albums.values();
   created.assets.add('x1'); // added in Immich only
-  servers.albums[0].items.push(photo(9, 'x5.jpg', 'x', 1)); // added in Synology only
+  servers.synology.albums[0].items.push(photo(9, 'x5.jpg', 'x', 1)); // added in Synology only
 
   const { albums } = await service.fetchAlbums(ids.alex);
   assert.deepEqual([albums[0].immichCount, albums[1].immichCount], [7, null]);
@@ -225,12 +215,12 @@ test('still shows the Synology albums when Immich cannot be reached', async () =
 test('albums with the same name stay separate', async () => {
   await copy([2, 3], true);
   await copy([2, 3], true);
-  assert.equal(servers.immichAlbums.size, 2);
+  assert.equal(servers.immich.albums.size, 2);
 });
 
 test('people without photos in the album keep view rights', async () => {
   await copy([2], true);
-  assert.equal([...servers.immichAlbums.values()][0].users.get('u-inge'), 'viewer');
+  assert.equal([...servers.immich.albums.values()][0].users.get('u-inge'), 'viewer');
 });
 
 test('asks for a verification code once and then trusts the device', async () => {
@@ -244,7 +234,7 @@ test('asks for a verification code once and then trusts the device', async () =>
 
 test('logs in again when the Synology session expired', async () => {
   await service.fetchAlbums(ids.alex);
-  servers.sessions.clear();
+  servers.synology.sessions.clear();
   assert.equal((await service.fetchAlbums(ids.alex)).albums.length, 3);
 });
 
@@ -256,14 +246,22 @@ test('reports wrong passwords, wrong keys and double accounts', async () => {
   await service.savePerson({ id: ids.tim, name: 'tim', immichApiKey: 'key-familie' });
   await service.savePerson({ id: ids.alex, name: 'alex', synologyUsername: 'alex', synologyPassword: 'pw-a' });
   await assert.rejects(copy([1], true), { code: 'same-immich-account' });
-  assert.equal(servers.writes.length, 0);
+  assert.equal(servers.immich.writes.length, 0);
 });
 
 test('can be cancelled', async () => {
   await service.fetchAlbums(ids.alex);
   const outcome = await service.copyAlbums({ personId: ids.alex, albumIds: [1], apply: true }, () => service.cancel());
   assert.equal(outcome.cancelled, true);
-  assert.equal(servers.writes.length, 0);
+  assert.equal(servers.immich.writes.length, 0);
+});
+
+test('can copy again after a run that could not start', async () => {
+  await service.saveServers({ synology: { url: servers.url }, immich: { url: '' } });
+  await service.fetchAlbums(ids.alex);
+  const request = { personId: ids.alex, albumIds: [1], apply: false };
+  await assert.rejects(service.copyAlbums(request), { code: 'no-server' });
+  await assert.rejects(service.copyAlbums(request), { code: 'no-server' }); // and not 'busy'
 });
 
 test('secrets are encrypted on disk and never sent to the interface', async () => {

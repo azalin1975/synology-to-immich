@@ -1,0 +1,112 @@
+const publicAlbum = ({ id, albumName, assets, users }) => ({
+  id, albumName, assetCount: assets.size,
+  albumUsers: [...users].map(([userId, role]) => ({ role, user: { id: userId } })),
+});
+
+/** Behaves like the parts of Immich that the app uses. */
+export class FakeImmich {
+  loadedPhotos = 0;
+  albums = new Map();
+  writes = []; // requests that changed something
+  #users;
+  #assets;
+
+  /** @param users API key => user id */
+  constructor({ users, assets }) {
+    this.#users = users;
+    this.#assets = assets;
+  }
+
+  /** Returns [status, JSON answer]. */
+  handle(method, path, apiKey, body) {
+    const user = this.#users[apiKey];
+    if (!user) {
+      return [401, { message: 'Invalid API key' }];
+    }
+    if (method !== 'GET' && !/search|check/.test(path)) {
+      this.writes.push(`${method} ${path}`);
+    }
+    const [, resource, id, part, memberId] = path.split('/');
+    switch (resource) {
+      case 'users':
+        return [200, { id: user, name: user, email: `${user}@example.com` }];
+      case 'search':
+        return this.#search(body);
+      case 'assets':
+        return this.#checkChecksums(user, body);
+      default:
+        if (id) {
+          return this.#useAlbum(method, user, id, part, memberId, body);
+        }
+        return method === 'GET' ? this.#ownedAlbums(user) : this.#createAlbum(user, body);
+    }
+  }
+
+  /** Like the real server this also returns photos of partners. */
+  #search({ albumIds, takenAfter, takenBefore, originalFileName: searched, page, size }) {
+    const start = (page - 1) * size;
+    const inAlbum = albumIds && this.albums.get(albumIds[0]).assets;
+    const matches = this.#assets.filter(({ id, localDateTime, originalFileName }) =>
+      (!inAlbum || inAlbum.has(id))
+      && (!takenAfter || (localDateTime >= takenAfter && localDateTime <= takenBefore))
+      && (!searched || originalFileName.toLowerCase().includes(searched.toLowerCase())));
+    this.loadedPhotos += Math.min(matches.length - start, size);
+    return [200, { assets: {
+      items: matches.slice(start, start + size),
+      nextPage: matches.length > start + size ? String(page + 1) : null,
+    } }];
+  }
+
+  #checkChecksums(user, body) {
+    return [200, { results: body.assets.map(({ id, checksum }) => {
+      const match = this.#assets.find((asset) => asset.ownerId === user && asset.checksum === checksum);
+      return match ? { id, action: 'reject', assetId: match.id, isTrashed: match.isTrashed } : { id, action: 'accept' };
+    }) }];
+  }
+
+  #ownedAlbums(user) {
+    return [200, [...this.albums.values()].filter(({ users }) => users.get(user) === 'owner').map(publicAlbum)];
+  }
+
+  #createAlbum(user, { albumName, albumUsers }) {
+    const album = {
+      id: `album-${this.albums.size + 1}`,
+      albumName,
+      users: new Map([[user, 'owner'], ...albumUsers.map(({ userId, role }) => [userId, role])]),
+      assets: new Set(),
+    };
+    this.albums.set(album.id, album);
+    return [201, publicAlbum(album)];
+  }
+
+  #useAlbum(method, user, id, part, memberId, body) {
+    const album = this.albums.get(id);
+    const role = album?.users.get(user);
+    if (!role || (role === 'viewer' && method !== 'GET')) {
+      return [400, { message: 'No access' }];
+    }
+    switch (part) {
+      case 'users':
+        body.albumUsers.forEach((member) => album.users.set(member.userId, member.role));
+        return [200, publicAlbum(album)];
+      case 'user':
+        album.users.set(memberId, body.role);
+        return [204];
+      case 'assets':
+        return [200, body.ids.map((assetId) => this.#addAsset(album, assetId, user))];
+      default:
+        return [200, publicAlbum(album)];
+    }
+  }
+
+  #addAsset(album, id, user) {
+    if (album.assets.has(id)) {
+      return { id, success: false, error: 'duplicate' };
+    }
+    if (this.#assets.find((asset) => asset.id === id)?.ownerId !== user) {
+      return { id, success: false, error: 'no_permission' };
+    }
+    album.assets.add(id);
+    return { id, success: true };
+  }
+}

@@ -1,9 +1,10 @@
-import { AppError } from './errors.js';
+import { AppError } from './app-error.js';
 
 export const SHARED_SPACE_OWNER = 0; // Synology's owner id for the Shared Space
 
 const DEVICE_NAME = 'synology-to-immich';
 const SESSION_ERRORS = [106, 107, 119];
+const OTP_ERRORS = [403, 406];
 const LOGIN_ERRORS = {
   400: 'synology-password',
   401: 'synology-disabled',
@@ -34,37 +35,10 @@ export class Synology {
   }
 
   async login(password, otp = null) {
-    const form = {
-      api: 'SYNO.API.Auth', version: 6, method: 'login', format: 'sid', account: this.#username, passwd: password,
-    };
-    const trusted = this.deviceId ? { device_id: this.deviceId, device_name: DEVICE_NAME } : {};
-    let result = await this.#auth({ ...form, ...trusted });
-
-    if ([403, 406].includes(result.error?.code)) {
-      if (!otp) {
-        throw new AppError('otp-required');
-      }
-      const token = result.error.errors?.token;
-      result = await this.#auth({
-        ...form,
-        ...(token ? { version: 7, token } : {}),
-        otp_code: otp,
-        enable_device_token: 'yes', // no code needed next time
-        device_name: DEVICE_NAME,
-      });
-    }
-    if (!result.success) {
-      const code = result.error?.code;
-      throw new AppError(LOGIN_ERRORS[code] ?? 'synology-api', { api: 'login', code });
-    }
-    this.#sid = result.data.sid;
-    this.deviceId = result.data.device_id ?? result.data.did ?? this.deviceId;
-
-    const me = await this.#call('SYNO.Foto.UserInfo', 'me', 1);
-    this.userId = Number(me.id ?? me.user?.id);
-    if (!(this.userId > 0)) {
-      throw new AppError('synology-api', { api: 'UserInfo', code: 'id' });
-    }
+    const { sid, device_id: deviceId, did } = await this.#authenticate(password, otp);
+    this.#sid = sid;
+    this.deviceId = deviceId ?? did ?? this.deviceId;
+    this.userId = await this.#fetchUserId();
   }
 
   async logout() {
@@ -121,6 +95,43 @@ export class Synology {
 
     return await this.#http.sha1(this.#entry(byUnit), { signal })
       ?? await this.#http.sha1(this.#entry(byItem), { signal });
+  }
+
+  /** Tries without a verification code first, because this device may already be trusted. */
+  async #authenticate(password, otp) {
+    const form = {
+      api: 'SYNO.API.Auth', version: 6, method: 'login', format: 'sid', account: this.#username, passwd: password,
+    };
+    const trusted = this.deviceId ? { device_id: this.deviceId, device_name: DEVICE_NAME } : {};
+    let result = await this.#auth({ ...form, ...trusted });
+
+    if (OTP_ERRORS.includes(result.error?.code)) {
+      if (!otp) {
+        throw new AppError('otp-required');
+      }
+      const token = result.error.errors?.token;
+      result = await this.#auth({
+        ...form,
+        ...(token ? { version: 7, token } : {}),
+        otp_code: otp,
+        enable_device_token: 'yes', // no code needed next time
+        device_name: DEVICE_NAME,
+      });
+    }
+    if (!result.success) {
+      const code = result.error?.code;
+      throw new AppError(LOGIN_ERRORS[code] ?? 'synology-api', { api: 'login', code });
+    }
+    return result.data;
+  }
+
+  async #fetchUserId() {
+    const me = await this.#call('SYNO.Foto.UserInfo', 'me', 1);
+    const userId = Number(me.id ?? me.user?.id);
+    if (!(userId > 0)) {
+      throw new AppError('synology-api', { api: 'UserInfo', code: 'id' });
+    }
+    return userId;
   }
 
   async #list(api, method, maxVersion, limit, params = {}, signal = undefined) {

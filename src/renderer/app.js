@@ -1,13 +1,15 @@
 import { AboutView } from './about-view.js';
-import { AlbumsView, dot } from './albums-view.js';
+import { AlbumsView } from './albums-view.js';
 import { call } from './backend.js';
 import { h } from './dom.js';
+import { personDot } from './person-dot.js';
 import { SettingsView } from './settings-view.js';
 
 // Clearly different from each other, also for people who are color blind
 const COLORS = ['#2a84a4', '#e08e0b', '#7a4fa3', '#4c9a5b', '#c2577e', '#5b7be0', '#8a6d3b', '#2fa39a'];
 
-class App {
+/** The window as a whole: the sidebar and the view that is chosen there. */
+export class App {
   settings = null;
   #running = false;
   #current = 'settings'; // 'settings', 'about' or a person id
@@ -47,7 +49,22 @@ class App {
   }
 
   renderSidebar() {
-    const link = (id, ...content) => h('button', {
+    const makers = this.#albumMakers();
+    document.getElementById('sidebar').replaceChildren(
+      h('p', { class: 'app-name' }, 'Synology to Immich'),
+      h('div', { class: 'nav-people' }, makers.length > 0
+        ? makers.map((person) => this.#navLink(person.id, personDot(person), person.name))
+        : h('p', { class: 'nav-empty' }, 'Voeg bij Instellingen iemand met een Synology-account toe.')),
+      h('div', { class: 'nav-app' }, this.#navLink('settings', 'Instellingen'), this.#navLink('about', 'Over dit programma')));
+  }
+
+  renderMain() {
+    const main = document.getElementById('main');
+    main.replaceChildren(...this.#view().render());
+  }
+
+  #navLink(id, ...content) {
+    return h('button', {
       class: 'nav-link',
       'aria-current': id === this.#current ? 'page' : null,
       disabled: this.#running && id !== this.#current,
@@ -57,19 +74,6 @@ class App {
         this.renderMain();
       },
     }, ...content);
-
-    const makers = this.#albumMakers();
-    document.getElementById('sidebar').replaceChildren(
-      h('p', { class: 'app-name' }, 'Synology to Immich'),
-      h('div', { class: 'nav-people' }, makers.length > 0
-        ? makers.map((person) => link(person.id, dot(person), person.name))
-        : h('p', { class: 'nav-empty' }, 'Voeg bij Instellingen iemand met een Synology-account toe.')),
-      h('div', { class: 'nav-app' }, link('settings', 'Instellingen'), link('about', 'Over dit programma')));
-  }
-
-  renderMain() {
-    const main = document.getElementById('main');
-    main.replaceChildren(...this.#view().render());
   }
 
   #albumMakers() {
@@ -89,5 +93,3 @@ class App {
     return this.#albumViews.get(this.#current);
   }
 }
-
-new App().start();

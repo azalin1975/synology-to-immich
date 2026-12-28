@@ -1,8 +1,6 @@
-const ADD_CHUNK_SIZE = 500;
-const TIME_TOLERANCE = 2; // seconds
+import { PhotoIndex } from './photo-index.js';
 
-// macOS stores accents differently (NFD), so names are normalized before comparing
-const normalizeName = (name) => name.normalize('NFC').toLowerCase();
+const ADD_CHUNK_SIZE = 500;
 
 /** Immich account of one person, with an index of the photos that were loaded from it. */
 export class Immich {
@@ -13,9 +11,7 @@ export class Immich {
   #apiKey;
   #loading = null;
   #searchedNames = new Set();
-  #indexed = new Set(); // photo ids
-  #bySize = new Map();
-  #byName = new Map();
+  #photos = new PhotoIndex();
 
   constructor({ http, url, apiKey }) {
     this.#http = http;
@@ -89,17 +85,9 @@ export class Immich {
     return this.find(item);
   }
 
-  /** Finds a loaded photo by name and size, or else by name and capture time. */
+  /** Finds a photo among those that were loaded. */
   find(item) {
-    const name = normalizeName(item.filename);
-    const sameSize = this.#bySize.get(`${name}|${item.filesize}`);
-    if (sameSize?.length === 1) {
-      return sameSize[0].id;
-    }
-    // Synology stores local wall-clock time as if it were UTC, like localDateTime
-    const sameTime = (sameSize ?? this.#byName.get(name) ?? [])
-      .filter(({ time }) => Math.abs(time - Number(item.time)) <= TIME_TOLERANCE);
-    return sameTime.length === 1 ? sameTime[0].id : null;
+    return this.#photos.find(item);
   }
 
   async findByChecksum(checksum, signal) {
@@ -125,20 +113,9 @@ export class Immich {
   async #index(filter, signal) {
     for await (const asset of this.#search({ ...filter, withExif: true }, signal)) {
       // Search results also contain photos of partners
-      if (asset.ownerId === this.id && !this.#indexed.has(asset.id)) {
-        this.#indexed.add(asset.id);
-        this.#addToIndex(asset);
+      if (asset.ownerId === this.id) {
+        this.#photos.add(asset);
       }
-    }
-  }
-
-  #addToIndex({ id, originalFileName, localDateTime, exifInfo }) {
-    const entry = { id, time: Date.parse(localDateTime) / 1000 };
-    const name = normalizeName(originalFileName);
-    const add = (map, key) => map.set(key, [...map.get(key) ?? [], entry]);
-    add(this.#byName, name);
-    if (exifInfo?.fileSizeInByte != null) {
-      add(this.#bySize, `${name}|${exifInfo.fileSizeInByte}`);
     }
   }
 
