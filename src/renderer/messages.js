@@ -1,5 +1,7 @@
 const SERVERS = { synology: 'Synology', immich: 'Immich' };
 
+const INSTALL_YOURSELF = 'Je kunt hem zelf downloaden via Over dit programma, bij Versies en wijzigingen.';
+
 const MESSAGES = {
   'no-server': ({ server }) => `Vul bij Instellingen eerst het adres van ${SERVERS[server]} in.`,
   'invalid-url': ({ url }) => `"${url}" is geen geldig adres. Begin met http:// of https://.`,
@@ -28,6 +30,14 @@ const MESSAGES = {
     ? `${host} weigert de API-sleutel. Maak in Immich een nieuwe.`
     : `${host} gaf fout ${status}${message ? `: ${message}` : ''}.`,
   busy: () => 'Er loopt al een overzetting. Wacht tot die klaar is of stop hem.',
+  'update-busy': () => 'De update wordt al gedownload.',
+  'update-connection': ({ host, reason }) => `Geen verbinding met ${host} (${reason}). Controleer je internetverbinding.`,
+  'update-http': ({ status }) => `GitHub gaf fout ${status} bij het zoeken of downloaden van de update. Probeer het later opnieuw.`,
+  'update-no-package': () => `Bij deze versie staat geen pakket dat de app kan installeren. ${INSTALL_YOURSELF}`,
+  'update-damaged': () => 'De download is beschadigd en niet geïnstalleerd. Probeer het opnieuw.',
+  'update-disk-full': () => 'Er is te weinig schijfruimte om de update te downloaden.',
+  'update-dismissed': () => 'De update is niet geïnstalleerd, omdat het wachtwoordvenster is gesloten.',
+  'update-install': ({ message }) => `De update kon niet worden geïnstalleerd (${message}). ${INSTALL_YOURSELF}`,
   unexpected: ({ message }) => `Er ging iets mis: ${message}`,
 };
 

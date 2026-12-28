@@ -99,6 +99,8 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
 }
 .nav-link[aria-current] { background: var(--page); font-weight: 600; }
 
+.update { display: grid; gap: 8px; padding: 12px; border-radius: 6px; background: var(--page); }
+
 /* Main */
 
 #main { display: flex; flex-direction: column; min-height: 0; }
@@ -231,7 +233,9 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 20px; margin: 0; }
 dt { color: var(--soft); }
 dd { margin: 0; }
+dd button.quiet { padding: 0; }
 .path { overflow-wrap: anywhere; user-select: text; }
+.update-check { display: flex; align-items: center; gap: 12px; }
 .about-links { display: flex; gap: 8px; margin-left: -8px; }
 
 /* Dialogs */
@@ -246,7 +250,7 @@ dialog {
   color: var(--ink);
 }
 dialog::backdrop { background: rgb(15 28 33 / 0.5); }
-dialog form { display: grid; gap: 16px; }
+dialog form, .update-dialog { display: grid; gap: 16px; }
 fieldset { display: grid; gap: 12px; min-width: 0; border: 0; }
 .own-account { display: grid; gap: 8px; }
 legend { padding: 0 0 6px; font-weight: 600; }

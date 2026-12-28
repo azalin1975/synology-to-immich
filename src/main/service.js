@@ -21,6 +21,10 @@ export class Service {
     this.#sessions = new SynologySessions(settings);
   }
 
+  get isRunning() {
+    return this.#run !== null;
+  }
+
   getSettings() {
     return this.#settings.publicView();
   }
@@ -244,7 +248,7 @@ export class Service {
   }
 
   #requireIdle() {
-    if (this.#run) {
+    if (this.isRunning) {
       throw new AppError('busy');
     }
   }

@@ -56,6 +56,10 @@ Download the `.deb` file of the latest [release](https://github.com/azalin1975/s
 sudo apt install ./synology-to-immich_*_amd64.deb
 ```
 
+### Updates
+
+The app looks for a newer [release](https://github.com/azalin1975/synology-to-immich/releases) when it starts, and with *Zoeken naar updates* under *Over dit programma*. Nothing is downloaded until you choose *Downloaden*. The app then checks the package against the SHA-256 checksum of GitHub, installs it with `apt-get` and starts again. Ubuntu asks for your password for this.
+
 ## Development
 
 Requires Node.js 22 or newer.
@@ -91,3 +95,7 @@ The agreements about the structure of the code are in [AGENTS.md](AGENTS.md).
 ## Where data is stored
 
 Settings are in `~/.config/synology-to-immich`. Passwords and API keys are encrypted with the keyring of the operating system. Without a keyring they are only kept until the app closes.
+
+## License
+
+Copyright (C) 2026 Alex van Niel. This program is free software under version 3 of the [GNU General Public License](LICENSE). It comes without any warranty.
