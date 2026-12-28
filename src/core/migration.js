@@ -1,4 +1,5 @@
 import { AppError } from './errors.js';
+import { periodsOf } from './periods.js';
 import { SHARED_SPACE_OWNER } from './synology.js';
 
 /**
@@ -9,6 +10,7 @@ import { SHARED_SPACE_OWNER } from './synology.js';
  * Synology user belongs to an account, but others may be linked to it as well.
  * Synology users are { id, synologyUsername, synologyUserId }.
  * Links remember which Immich album belongs to which Synology album.
+ * Checksums is a Map that saves downloading the same photo again in a next run.
  */
 export class Migration {
   #synology;
@@ -16,17 +18,20 @@ export class Migration {
   #owner;
   #people;
   #links;
+  #checksums;
   #apply;
   #signal;
   #onProgress;
+  #periods = [];
   #personByOwner = new Map(); // Synology user id => person
 
-  constructor({ synology, albumMakerId, people, sharedSpacePerson, links, apply, signal, onProgress = () => {} }) {
+  constructor({ synology, albumMakerId, people, sharedSpacePerson, links, checksums = new Map(), apply, signal, onProgress = () => {} }) {
     this.#synology = synology;
     this.#albumMakerId = albumMakerId;
     this.#owner = people.find(({ synologyUsers }) => synologyUsers.some(({ id }) => id === albumMakerId));
     this.#people = people;
     this.#links = links;
+    this.#checksums = checksums;
     this.#apply = apply;
     this.#signal = signal;
     this.#onProgress = onProgress;
@@ -42,14 +47,14 @@ export class Migration {
 
   /** @param selected albums to copy, @param all every album of the owner (to recognize double names) */
   async run(selected, all = selected) {
-    await this.#indexPeople();
+    await this.#connect();
 
     this.#onProgress({ type: 'reading' });
     const items = new Map();
     for (const album of selected) {
       items.set(album.id, await this.#synology.items(album.id, this.#signal));
     }
-    this.#recognizeOwners([...items.values()].flat());
+    await this.#prepare([...items.values()].flat());
 
     for (const album of selected) {
       this.#signal?.throwIfAborted();
@@ -68,17 +73,35 @@ export class Migration {
     }
   }
 
-  async #indexPeople() {
+  async #connect() {
+    this.#onProgress({ type: 'connecting' });
+    await Promise.all(this.#people.map(({ immich }) => immich.connect(this.#signal)));
     const seen = new Map();
-    for (const person of this.#people) {
-      this.#onProgress({ type: 'indexing', person: person.name });
-      await person.immich.connect(this.#signal);
-      if (seen.has(person.immich.id)) {
-        throw new AppError('same-immich-account', { first: seen.get(person.immich.id), second: person.name });
+    for (const { name, immich } of this.#people) {
+      if (seen.has(immich.id)) {
+        throw new AppError('same-immich-account', { first: seen.get(immich.id), second: name });
       }
-      seen.set(person.immich.id, person.name);
-      await person.immich.buildIndex(this.#signal);
+      seen.set(immich.id, name);
     }
+  }
+
+  /** Loads only the periods of these photos, and only from people who are known to have some. */
+  async #prepare(items) {
+    this.#periods = periodsOf(items.map(({ time }) => Number(time)));
+    const owners = new Set(items.map((item) => Number(item.owner_user_id)));
+    const everybodyKnown = [...owners].every((ownerId) => this.#personByOwner.has(ownerId));
+
+    await this.#load(everybodyKnown
+      ? [...new Set([...owners].map((ownerId) => this.#personByOwner.get(ownerId)))]
+      : this.#people);
+    if (!everybodyKnown) {
+      this.#recognizeOwners(items);
+    }
+  }
+
+  async #load(people) {
+    this.#onProgress({ type: 'loading', people: people.map(({ name }) => name) });
+    await Promise.all(people.map(({ immich }) => immich.load(this.#periods, this.#signal)));
   }
 
   /**
@@ -171,21 +194,38 @@ export class Migration {
     const expected = this.#personByOwner.get(Number(item.owner_user_id));
     const order = [...new Set([expected, this.#owner, ...this.#people].filter(Boolean))];
 
-    for (const person of order) {
-      const assetId = person.immich.find(item);
-      if (assetId) {
-        return { person, assetId };
+    const search = async (find) => {
+      for (const person of order) {
+        const assetId = await find(person.immich);
+        if (assetId) {
+          return { person, assetId };
+        }
       }
-    }
-    onDownload();
-    const sha1 = await this.#synology.checksum(item, album.id, this.#signal);
-    for (const person of sha1 ? order : []) {
-      const assetId = await person.immich.findByChecksum(sha1, this.#signal);
-      if (assetId) {
-        return { person, assetId };
+      return null;
+    };
+
+    // From fast to slow
+    return await search(async (immich) => {
+      await immich.load(this.#periods, this.#signal);
+      return immich.find(item);
+    })
+      ?? await search((immich) => immich.findByName(item, this.#signal))
+      ?? await this.#checksum(album, item, onDownload).then((sha1) =>
+        sha1 && search((immich) => immich.findByChecksum(sha1, this.#signal)))
+      ?? {};
+  }
+
+  async #checksum(album, item, onDownload) {
+    const key = `${item.id}|${item.filesize}|${item.indexed_time}`;
+    if (!this.#checksums.has(key)) {
+      onDownload();
+      const sha1 = await this.#synology.checksum(item, album.id, this.#signal);
+      if (!sha1) {
+        return null;
       }
+      this.#checksums.set(key, sha1);
     }
-    return {};
+    return this.#checksums.get(key);
   }
 
   /** Everybody who contributed becomes editor, others keep their Synology rights. */

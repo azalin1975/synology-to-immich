@@ -18,7 +18,7 @@ export const asset = (id, owner, filename, content, extra = {}) => ({
 
 /** Starts one server that behaves like both Synology Photos and Immich. */
 export async function startServers({ logins, albums, assets, immichUsers }) {
-  const state = { immichAlbums: new Map(), writes: [], sessions: new Map(), trusted: new Set(), albums };
+  const state = { loadedPhotos: 0, downloads: 0, immichAlbums: new Map(), writes: [], sessions: new Map(), trusted: new Set(), albums };
   const publicItem = ({ content, ...item }) => item;
   const publicAlbum = ({ items, creator, ...rest }) => rest;
 
@@ -61,6 +61,7 @@ export async function startServers({ logins, albums, assets, immichUsers }) {
       case 'SYNO.Foto.Browse.Item':
         return page(state.albums.find(({ id }) => id === Number(query.album_id)).items.map(publicItem));
       default: {
+        state.downloads++;
         const id = JSON.parse(query.unit_id ?? query.item_id)[0];
         return Buffer.from(state.albums.flatMap(({ items }) => items).find((item) => item.id === id).content);
       }
@@ -86,7 +87,11 @@ export async function startServers({ logins, albums, assets, immichUsers }) {
       const start = (body.page - 1) * body.size;
       // Like the real server this also returns photos of partners
       const inAlbum = body.albumIds && state.immichAlbums.get(body.albumIds[0]).assets;
-      const matches = assets.filter(({ id: assetId }) => !inAlbum || inAlbum.has(assetId));
+      const matches = assets.filter(({ id: assetId, localDateTime, originalFileName }) =>
+        (!inAlbum || inAlbum.has(assetId))
+        && (!body.takenAfter || (localDateTime >= body.takenAfter && localDateTime <= body.takenBefore))
+        && (!body.originalFileName || originalFileName.toLowerCase().includes(body.originalFileName.toLowerCase())));
+      state.loadedPhotos += Math.min(matches.length - start, body.size);
       return [200, { assets: {
         items: matches.slice(start, start + body.size),
         nextPage: matches.length > start + body.size ? String(body.page + 1) : null,

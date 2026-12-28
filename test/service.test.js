@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { periodsOf } from '../src/core/periods.js';
 import { AlbumLinks } from '../src/main/album-links.js';
 import { Service } from '../src/main/service.js';
 import { Settings } from '../src/main/settings.js';
@@ -46,7 +47,7 @@ beforeEach(async () => {
       asset('i2', 'u-inge', 'nosize.jpg', 'by time', { exifInfo: {} }),
       asset('t1', 'u-tim', 'T1.jpg', 'tttt'),
       asset('f1', 'u-familie', 'Café.jpg', 'ffff'),
-      ...Array.from({ length: 1100 }, (_, i) => asset(`x${i}`, 'u-alex', `x${i}.jpg`, 'x')),
+      ...Array.from({ length: 1100 }, (_, i) => asset(`x${i}`, 'u-alex', `x${i}.jpg`, 'x', { localDateTime: '2020-01-01T12:00:00.000Z' })),
     ],
     albums: [
       album(1, 'Vakantie', 1, [
@@ -118,6 +119,36 @@ test('dry run finds the photos but writes nothing', async () => {
   assert.equal(result.identical, 1);
   assert.deepEqual(result.unknownMembers, ['opa']);
   assert.equal(result.exists, false);
+});
+
+test('only loads photos from the period of the album', async () => {
+  await copy([2], false);
+  assert.ok(servers.state.loadedPhotos < 10, `${servers.state.loadedPhotos} photos loaded`);
+});
+
+test('finds a photo with another date by its name, without downloading it', async () => {
+  servers.albums[1].items.push(photo(22, 'x5.jpg', 'x', 1));
+  const [result] = await copy([2], false);
+  assert.equal(result.missing.length, 0);
+  assert.equal(servers.state.downloads, 0);
+});
+
+test('does not download the same photo again in the real run', async () => {
+  await copy([1], false);
+  const { downloads } = servers.state;
+  assert.equal(downloads, 2);
+  await copy([1], true);
+  assert.equal(servers.state.downloads, downloads);
+});
+
+test('combines capture times into a limited number of periods', () => {
+  const day = 86_400;
+  assert.deepEqual(periodsOf([10 * day, 11 * day, 0, NaN, 50 * day]), [
+    { start: 9 * day, end: 12 * day }, { start: 49 * day, end: 51 * day },
+  ]);
+  const many = periodsOf(Array.from({ length: 200 }, (_, i) => (i + 1) * 10 * day));
+  assert.equal(many.length, 60);
+  assert.deepEqual([many[0].start, many.at(-1).end], [9 * day, 2001 * day]);
 });
 
 test('real run creates a shared album and everybody adds their own photos', async () => {

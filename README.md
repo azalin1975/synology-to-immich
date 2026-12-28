@@ -17,6 +17,8 @@ The list shows how many photos both albums contain. The details of a dry run exp
 
 An album can be synchronized again at any time: existing albums are completed instead of created twice, and photos that were added in Immich stay there. If an Immich album with the same name already exists in the account, that album is completed.
 
+Only photos from the periods of the chosen albums are read from Immich, so a small album is fast in a large library.
+
 Photos are recognized by name and size, then by name and capture time, and otherwise by the SHA-1 checksum of the original file.
 
 Not copied: public links, comments and the conditions of conditional albums (their current photos are copied).
@@ -49,18 +51,14 @@ sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
 ### Publish a new version
 
-```bash
-npm version minor # or patch, or major
-git push --follow-tags
-```
-
-GitHub Actions then tests the code, builds the package and publishes it as a release.
+Merge a pull request. GitHub Actions then tests the code, builds the package and publishes it as a release, one patch version higher than the last one. For a bigger step, such as 1.1.0, set that `version` in `package.json` in the pull request.
 
 | Folder | Contents |
 | --- | --- |
 | `src/core` | Synology and Immich clients and the copying itself, without Electron |
 | `src/main` | Electron main process, settings and the service used by the interface |
 | `src/renderer` | Interface (Dutch), plain JavaScript without a build step |
+| `scripts` | Chooses the version of a release |
 | `test` | Tests against fake Synology and Immich servers |
 
 ## Where data is stored

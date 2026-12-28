@@ -4,13 +4,16 @@ const TIME_TOLERANCE = 2; // seconds
 // macOS stores accents differently (NFD), so names are normalized before comparing
 const normalizeName = (name) => name.normalize('NFC').toLowerCase();
 
-/** Immich account of one person, with an index of the photos in it. */
+/** Immich account of one person, with an index of the photos that were loaded from it. */
 export class Immich {
   id = null;
   profile = null;
   #http;
   #url;
   #apiKey;
+  #loading = null;
+  #searchedNames = new Set();
+  #indexed = new Set(); // photo ids
   #bySize = new Map();
   #byName = new Map();
 
@@ -67,17 +70,26 @@ export class Immich {
     return count;
   }
 
-  /** Loads the name, size and date of all photos in this account. */
-  async buildIndex(signal) {
-    for await (const asset of this.#search({ withExif: true }, signal)) {
-      // Search results also contain photos of partners
-      if (asset.ownerId === this.id) {
-        this.#addToIndex(asset);
-      }
-    }
+  /** Loads the photos of these periods. Only does something the first time. */
+  load(periods, signal) {
+    this.#loading ??= Promise.all(periods.map(({ start, end }) => this.#index({
+      takenAfter: new Date(start * 1000).toISOString(),
+      takenBefore: new Date(end * 1000).toISOString(),
+    }, signal)));
+    return this.#loading;
   }
 
-  /** Finds a photo by name and size, or else by name and capture time. */
+  /** For photos that have another date in Immich than in Synology. */
+  async findByName(item, signal) {
+    const originalFileName = item.filename.normalize('NFC');
+    if (!this.#searchedNames.has(originalFileName)) {
+      await this.#index({ originalFileName }, signal);
+      this.#searchedNames.add(originalFileName);
+    }
+    return this.find(item);
+  }
+
+  /** Finds a loaded photo by name and size, or else by name and capture time. */
   find(item) {
     const name = normalizeName(item.filename);
     const sameSize = this.#bySize.get(`${name}|${item.filesize}`);
@@ -107,6 +119,16 @@ export class Immich {
       });
       yield* assets.items.filter(({ isTrashed }) => !isTrashed);
       page = Number(assets.nextPage ?? 0);
+    }
+  }
+
+  async #index(filter, signal) {
+    for await (const asset of this.#search({ ...filter, withExif: true }, signal)) {
+      // Search results also contain photos of partners
+      if (asset.ownerId === this.id && !this.#indexed.has(asset.id)) {
+        this.#indexed.add(asset.id);
+        this.#addToIndex(asset);
+      }
     }
   }
 
