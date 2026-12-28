@@ -82,10 +82,13 @@ export class Synology {
     }, signal);
   }
 
-  /** SHA-1 of the original file, or null when it cannot be downloaded. */
-  async checksum(item, albumId, signal) {
+  /**
+   * SHA-1 of the original file, or null when it cannot be downloaded.
+   * @param onRead receives the number of bytes read so far
+   */
+  async checksum(item, albumId, { signal, onRead } = {}) {
     const [byUnit, byItem] = this.#downloadUrls(item, albumId);
-    return await this.#http.sha1(byUnit, { signal }) ?? await this.#http.sha1(byItem, { signal });
+    return await this.#http.sha1(byUnit, { signal, onRead }) ?? await this.#http.sha1(byItem, { signal, onRead });
   }
 
   /**

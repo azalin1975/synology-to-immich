@@ -58,8 +58,12 @@ export class PhotoFinder {
     const found = new Map(); // person => Set of photo ids
     const missing = [];
     for (const [index, item] of items.entries()) {
-      const { person, assetId, checksum } = await this.#locate(album, item, () => {
-        this.#onProgress({ type: 'checksum', albumId: album.id, done: index, total: items.length });
+      const report = (file) => this.#onProgress({
+        type: 'progress', step: 'comparing', albumId: album.id, done: index, total: items.length, file,
+      });
+      report();
+      const { person, assetId, checksum } = await this.#locate(album, item, (bytes) => {
+        report({ name: item.filename, done: bytes, size: Number(item.filesize) });
       });
       if (assetId) {
         found.set(person, (found.get(person) ?? new Set()).add(assetId));
@@ -77,8 +81,15 @@ export class PhotoFinder {
   }
 
   async #load(people) {
-    this.#onProgress({ type: 'loading', people: people.map(({ name }) => name) });
-    await Promise.all(people.map(({ immich }) => immich.load(this.#periods, this.#signal)));
+    const total = people.length * this.#periods.length;
+    let done = 0;
+    const report = () => this.#onProgress({ type: 'progress', step: 'loading', done, total });
+    report();
+    const onPeriod = () => {
+      done++;
+      report();
+    };
+    await Promise.all(people.map(({ immich }) => immich.load(this.#periods, { signal: this.#signal, onPeriod })));
   }
 
   /**
@@ -100,10 +111,13 @@ export class PhotoFinder {
     }
   }
 
-  /** Tries the ways to recognize a photo from fast to slow. Returns { person, assetId } or { checksum }. */
-  async #locate(album, item, onDownload) {
+  /**
+   * Tries the ways to recognize a photo from fast to slow. Returns { person, assetId } or { checksum }.
+   * @param onRead receives the number of bytes read, when the photo has to be downloaded
+   */
+  async #locate(album, item, onRead) {
     const byIndex = await this.#searchPeople(item, async (immich) => {
-      await immich.load(this.#periods, this.#signal);
+      await immich.load(this.#periods, { signal: this.#signal });
       return immich.find(item);
     });
     if (byIndex) {
@@ -113,7 +127,7 @@ export class PhotoFinder {
     if (byName) {
       return byName;
     }
-    const checksum = await this.#checksum(album, item, onDownload);
+    const checksum = await this.#checksum(album, item, onRead);
     const byChecksum = checksum
       && await this.#searchPeople(item, (immich) => immich.findByChecksum(checksum, this.#signal));
     return byChecksum || { checksum };
@@ -132,11 +146,11 @@ export class PhotoFinder {
     return null;
   }
 
-  async #checksum(album, item, onDownload) {
+  async #checksum(album, item, onRead) {
     const key = `${item.id}|${item.filesize}|${item.indexed_time}`;
     if (!this.#checksums.has(key)) {
-      onDownload();
-      const sha1 = await this.#synology.checksum(item, album.id, this.#signal);
+      onRead(0);
+      const sha1 = await this.#synology.checksum(item, album.id, { signal: this.#signal, onRead });
       if (!sha1) {
         return null;
       }

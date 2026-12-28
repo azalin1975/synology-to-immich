@@ -104,7 +104,10 @@ test('reports a file that cannot be uploaded and continues with the others', asy
   const result = await uploader({ apply: true, onProgress: (event) => events.push(event) }).run();
   assert.equal(result.uploaded, 1);
   assert.deepEqual(result.failed.map(({ reason }) => reason.code), ['not-downloadable', 'refused']);
-  assert.deepEqual(events.at(-1), { type: 'progress', step: 'uploading', done: 3, total: 3, failed: 2 });
+  assert.deepEqual(events.at(-2), {
+    type: 'progress', step: 'uploading', done: 2, total: 3, file: { name: 'good.jpg', done: 4, size: 4 }, failed: 2,
+  });
+  assert.deepEqual(events.at(-1), { type: 'progress', step: 'uploading', done: 3, total: 3, file: undefined, failed: 2 });
 });
 
 test('stops when the Synology session expires, instead of reporting every photo as missing', async () => {

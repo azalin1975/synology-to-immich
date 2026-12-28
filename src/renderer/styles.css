@@ -154,6 +154,7 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
 .album-shared { grid-column: 2; font-size: 13px; color: var(--soft); }
 .album-count { display: grid; gap: 5px; padding-block: 8px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .status { font-size: 14px; font-weight: 500; }
+.status.busy { color: var(--accent); }
 .status.good { color: var(--good); }
 .status.attention { color: var(--attention); }
 .status.bad { color: var(--bad); }
@@ -188,9 +189,14 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
   background: var(--raised);
 }
 .selection { flex: 1; color: var(--soft); }
+.progress-panel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; }
 .progress { flex: 1; min-width: 0; display: grid; gap: 6px; padding-left: 8px; }
-.progress span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.progress strong, .progress-text, .progress-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress strong { font-weight: 600; }
+.progress-line { display: flex; justify-content: space-between; gap: 16px; }
+.progress-percentage { flex: none; font-variant-numeric: tabular-nums; }
+.progress-file { min-height: 1.45em; font-variant-numeric: tabular-nums; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
 
 /* Settings */
 

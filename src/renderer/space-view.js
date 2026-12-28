@@ -4,7 +4,8 @@ import { checkbox, openDialog } from './dialogs.js';
 import { h } from './dom.js';
 import { missingReasonText } from './missing-reasons.js';
 import { withOtp } from './otp.js';
-import { spaceProgressText, summarizeSpace } from './space-texts.js';
+import { ProgressPanel } from './progress-panel.js';
+import { summarizeSpace } from './space-texts.js';
 
 const TRIAL_SIZE = 10; // photos
 const MAX_VISIBLE_FAILURES = 200; // the saved list contains all of them
@@ -16,9 +17,9 @@ export class SpaceView {
   #result = null;
   #summary = null;
   #error = null;
-  #run = null; // { text, done, total, stopping }
+  #progressPanel = null; // during a run
+  #processed = 0; // photos in this run
   #elements = {};
-  #progress = null; // elements that change during a run
 
   constructor(app, person) {
     this.#app = app;
@@ -37,11 +38,11 @@ export class SpaceView {
   }
 
   onProgress(event) {
-    if (!this.#run) {
+    if (!this.#progressPanel) {
       return; // events may arrive just after the run has finished
     }
-    Object.assign(this.#run, { text: spaceProgressText(event), done: event.done, total: event.total });
-    this.#updateProgress();
+    this.#processed = event.step === 'uploading' ? event.done : 0;
+    this.#progressPanel.showStep(event);
   }
 
   /** The person whose Immich account receives the photos. */
@@ -96,33 +97,7 @@ export class SpaceView {
   }
 
   #renderFooter() {
-    this.#elements.footer.replaceChildren(...(this.#run ? this.#runActions() : this.#startActions()));
-    if (this.#run) {
-      this.#updateProgress();
-    }
-  }
-
-  #runActions() {
-    this.#progress = {
-      text: h('span', { role: 'status' }),
-      bar: h('progress', { 'aria-label': 'Voortgang' }),
-      stopButton: h('button', { onclick: () => this.#stop() }, 'Stoppen'),
-    };
-    const { text, bar, stopButton } = this.#progress;
-    return [h('div', { class: 'progress' }, text, bar), stopButton];
-  }
-
-  /** Keeps the same elements, because a click is lost when its button is replaced for every photo. */
-  #updateProgress() {
-    const { text, bar, stopButton } = this.#progress;
-    const { stopping, done, total } = this.#run;
-    text.textContent = stopping ? 'Wordt gestopt' : this.#run.text;
-    stopButton.disabled = stopping;
-    // Without a value the bar shows that the duration is unknown
-    if (total > 0) {
-      bar.max = total;
-      bar.value = done;
-    }
+    this.#elements.footer.replaceChildren(...(this.#progressPanel ? [this.#progressPanel.element] : this.#startActions()));
   }
 
   #startActions() {
@@ -155,7 +130,12 @@ export class SpaceView {
   }
 
   async #start({ apply, limit }) {
-    this.#run = { text: 'Verbinding maken', stopping: false };
+    this.#progressPanel = new ProgressPanel({
+      title: apply ? 'Persoonlijke ruimte uploaden naar Immich' : 'Proefronde',
+      text: 'Verbinding maken',
+      onStop: () => call('cancel'),
+    });
+    this.#processed = 0;
     this.#result = null;
     this.#summary = null;
     this.#error = null;
@@ -171,22 +151,15 @@ export class SpaceView {
     } catch (error) {
       this.#error = this.#interruptedText(error);
     }
-    this.#run = null;
+    this.#progressPanel = null;
     this.#app.setRunning(false);
     this.#refresh();
   }
 
   #interruptedText({ message }) {
-    const { done } = this.#run;
-    return done > 0
-      ? `${message} De upload is gestopt na ${photos(done)}. Start hem opnieuw om verder te gaan met wat nog ontbreekt.`
+    return this.#processed > 0
+      ? `${message} De upload is gestopt na ${photos(this.#processed)}. Start hem opnieuw om verder te gaan met wat nog ontbreekt.`
       : message;
-  }
-
-  async #stop() {
-    this.#run.stopping = true;
-    this.#updateProgress();
-    await call('cancel');
   }
 
   async #saveFailures(failed) {

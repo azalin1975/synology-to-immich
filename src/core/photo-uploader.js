@@ -18,9 +18,10 @@ export class PhotoUploader {
   }
 
   /** Adds the reason why a photo cannot be uploaded, as { code }, or null when it can. */
-  async addReasons(missing) {
+  async addReasons(album, missing) {
     const result = [];
-    for (const photo of missing) {
+    for (const [index, photo] of missing.entries()) {
+      this.#onProgress({ type: 'progress', step: 'checking', albumId: album.id, done: index, total: missing.length });
       result.push({ ...photo, reason: await this.#obstacle(photo) });
     }
     return result;
@@ -36,8 +37,15 @@ export class PhotoUploader {
     const possible = photos.filter(({ reason }) => !reason);
     for (const [index, photo] of possible.entries()) {
       this.#signal?.throwIfAborted();
-      this.#onProgress({ type: 'upload', albumId: album.id, done: index, total: possible.length });
-      const outcome = await this.uploadOne(photo, album.id);
+      const onRead = (bytes) => this.#onProgress({
+        type: 'progress',
+        step: 'uploading',
+        albumId: album.id,
+        done: index,
+        total: possible.length,
+        file: { name: photo.item.filename, done: bytes, size: Number(photo.item.filesize) },
+      });
+      const outcome = await this.uploadOne(photo, { albumId: album.id, onRead });
       (outcome.reason ? missing : uploaded).push({ ...photo, ...outcome });
     }
     return { uploaded, missing };
@@ -47,14 +55,16 @@ export class PhotoUploader {
    * Uploads one photo, described by { item, person }.
    * Returns { assetId, isNew }, or { reason } when this photo cannot be uploaded.
    * @param albumId needed for photos that are only visible through an album
+   * @param onRead receives the number of bytes of the file that were read so far
    */
-  async uploadOne({ item, person }, albumId = null) {
+  async uploadOne({ item, person }, { albumId = null, onRead = () => {} } = {}) {
+    onRead(0);
     try {
       return await person.immich.upload({
         filename: item.filename,
         taken: this.#takenAt(item),
         size: Number(item.filesize),
-        open: () => this.#open(item, albumId),
+        open: () => this.#open(item, albumId, onRead),
       }, this.#signal);
     } catch (error) {
       return { reason: this.#reasonFrom(error) };
@@ -78,8 +88,11 @@ export class PhotoUploader {
     return new Date(Number(time) * 1000 || Number(indexedTime) || Date.now());
   }
 
-  /** The original file. Fails when it is not complete, so Immich never keeps half a photo. */
-  async *#open(item, albumId) {
+  /**
+   * The original file. Fails when it is not complete, so Immich never keeps half a photo.
+   * @param onRead receives the number of bytes read so far, from 0 again when the upload is repeated
+   */
+  async *#open(item, albumId, onRead) {
     const file = await this.#synology.download(item, albumId, this.#signal);
     if (!file) {
       throw new AppError('not-downloadable');
@@ -91,6 +104,7 @@ export class PhotoUploader {
       if (size > expected) {
         break;
       }
+      onRead(size);
       yield chunk;
     }
     if (size !== expected) {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AlbumLinks } from './album-links.js';
 import { registerHandlers } from './ipc-handlers.js';
+import { ProgressThrottle } from './progress-throttle.js';
 import { saveCsv } from './save-csv.js';
 import { Service } from './service.js';
 import { Settings } from './settings.js';
@@ -15,6 +16,7 @@ const LINKS = { source: REPOSITORY, releases: `${REPOSITORY}/releases` };
 
 let window = null;
 let service = null;
+const progress = new ProgressThrottle((event) => window?.webContents.send('progress', event));
 
 const handlers = {
   getSettings: () => service.getSettings(),
@@ -24,8 +26,8 @@ const handlers = {
   removePerson: (id) => service.removePerson(id),
   checkPerson: (id, otp) => service.checkPerson(id, otp),
   fetchAlbums: (id, otp) => service.fetchAlbums(id, otp),
-  copyAlbums: (request) => service.copyAlbums(request, (event) => window?.webContents.send('progress', event)),
-  uploadSpace: (request) => service.uploadSpace(request, (event) => window?.webContents.send('progress', event)),
+  copyAlbums: (request) => service.copyAlbums(request, (event) => progress.report(event)),
+  uploadSpace: (request) => service.uploadSpace(request, (event) => progress.report(event)),
   cancel: () => service.cancel(),
   saveCsv: (suggestedName, rows) => saveCsv(window, suggestedName, rows),
   getAbout: () => ({

@@ -72,15 +72,17 @@ export class SpaceUploader {
   async #upload(items) {
     for (const [index, item] of items.entries()) {
       this.#signal?.throwIfAborted();
-      this.#reportUpload(index, items.length);
-      this.#count(item, await this.#uploadOne(item));
+      const onRead = (bytes) => this.#reportUpload(index, items.length, {
+        name: item.filename, done: bytes, size: Number(item.filesize),
+      });
+      this.#count(item, await this.#uploadOne(item, onRead));
     }
     this.#reportUpload(items.length, items.length);
   }
 
   /** Returns { isNew }, or { reason } when the photo is not in the library afterwards. */
-  async #uploadOne(item) {
-    const outcome = await this.#photoUploader.uploadOne({ item, person: this.#account });
+  async #uploadOne(item, onRead) {
+    const outcome = await this.#photoUploader.uploadOne({ item, person: this.#account }, { onRead });
     // Immich does not put a photo back that somebody removed, but calls it a duplicate
     if (!outcome.reason && !outcome.isNew && await this.#account.immich.isAssetTrashed(outcome.assetId, this.#signal)) {
       return { reason: { code: 'trashed' } };
@@ -106,7 +108,8 @@ export class SpaceUploader {
     return { filename: item.filename, taken: Number(item.time) || null, reason };
   }
 
-  #reportUpload(done, total) {
-    this.#onProgress({ type: 'progress', step: 'uploading', done, total, failed: this.result.failed.length });
+  /** @param file { name, done, size } of the photo that is being uploaded */
+  #reportUpload(done, total, file = undefined) {
+    this.#onProgress({ type: 'progress', step: 'uploading', done, total, file, failed: this.result.failed.length });
   }
 }

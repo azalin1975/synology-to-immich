@@ -13,6 +13,15 @@ import { PhotoUploader } from './photo-uploader.js';
  * Synology users are { id, synologyUsername, synologyUserId }.
  * Links remember which Immich album belongs to which Synology album.
  * Checksums is a Map that saves downloading the same photo again in a next run.
+ *
+ * OnProgress receives these events:
+ * - { type: 'progress', step, done, total, albumId, file } while a step is running. Step is
+ *   'connecting', 'reading', 'loading', 'comparing', 'checking', 'uploading' or 'adding'.
+ *   Done of total things are finished. Total is null when it is unknown. AlbumId is left out
+ *   when a step is not about one album. File is the file that is being copied or
+ *   read now, as { name, done, size } in bytes, or left out.
+ * - { type: 'album-start', albumId, done, total }, where done of total albums are finished.
+ * - { type: 'album-result', albumId, applied, ... } with the result of AlbumCopier or an error.
  */
 export class Migration {
   #synology;
@@ -44,6 +53,7 @@ export class Migration {
       apply,
       uploadMissing,
       signal,
+      onProgress,
     });
   }
 
@@ -53,9 +63,9 @@ export class Migration {
     const items = await this.#readItems(selected);
     await this.#photoFinder.prepare([...items.values()].flat());
 
-    for (const album of selected) {
+    for (const [index, album] of selected.entries()) {
       this.#signal?.throwIfAborted();
-      this.#onProgress({ type: 'album-start', albumId: album.id });
+      this.#onProgress({ type: 'album-start', albumId: album.id, done: index, total: selected.length });
       const uniqueName = all.filter(({ name }) => name === album.name).length === 1;
       const result = await this.#copy(album, items.get(album.id), uniqueName);
       this.#onProgress({ type: 'album-result', albumId: album.id, applied: this.#apply, ...result });
@@ -63,7 +73,7 @@ export class Migration {
   }
 
   async #connect() {
-    this.#onProgress({ type: 'connecting' });
+    this.#onProgress({ type: 'progress', step: 'connecting', done: 0, total: null });
     await Promise.all(this.#people.map(({ immich }) => immich.connect(this.#signal)));
     const seen = new Map();
     for (const { name, immich } of this.#people) {
@@ -76,9 +86,9 @@ export class Migration {
 
   /** Returns the photos per album id. */
   async #readItems(albums) {
-    this.#onProgress({ type: 'reading' });
     const items = new Map();
-    for (const album of albums) {
+    for (const [index, album] of albums.entries()) {
+      this.#onProgress({ type: 'progress', step: 'reading', done: index, total: albums.length });
       items.set(album.id, await this.#synology.items(album.id, this.#signal));
     }
     return items;

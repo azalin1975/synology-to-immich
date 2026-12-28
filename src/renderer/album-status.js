@@ -2,8 +2,16 @@ import { photos } from './counts.js';
 
 const status = (text, style = '') => ({ text, style });
 
-/** What the row says about an album, before and after a run. */
-export function albumStatus(album, result) {
+const ACTIVITIES = {
+  busy: status('Bezig', 'busy'),
+  waiting: status('In de wachtrij'),
+};
+
+/** What the row says about an album, before, during and after a run. */
+export function albumStatus(album, result, activity) {
+  if (activity) {
+    return ACTIVITIES[activity];
+  }
   return result ? statusAfterRun(result) : statusBeforeRun(album);
 }
 

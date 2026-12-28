@@ -13,6 +13,8 @@ The app links photos that are already in Immich. Photos that are missing there a
 3. Do a *Proefronde* (dry run). This changes nothing and shows whose photos were found and which ones are missing.
 4. Choose *Overzetten naar Immich* to create the albums. Tick *Ontbrekende foto's uit Synology kopiëren naar Immich* to add missing photos as well.
 
+While it runs, the bottom of the window shows which album and photo it is working on and how far it is. *Stoppen* stops it safely.
+
 The list shows how many photos both albums contain. The details of a dry run explain the difference.
 
 An album can be synchronized again at any time: existing albums are completed instead of created twice, and photos that were added in Immich stay there. If an Immich album with the same name already exists in the account, that album is completed.
