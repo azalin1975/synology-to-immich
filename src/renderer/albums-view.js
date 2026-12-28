@@ -45,8 +45,11 @@ export class AlbumsView {
     }
     const album = this.#albums?.find(({ id }) => id === event.albumId);
     switch (event.type) {
-      case 'indexing':
-        this.#run.text = `Foto's van ${event.person} in Immich lezen`;
+      case 'connecting':
+        this.#run.text = 'Verbinding maken met Immich';
+        break;
+      case 'loading':
+        this.#run.text = `Foto's uit dezelfde periode opzoeken bij ${event.people.join(', ')}`;
         break;
       case 'reading':
         this.#run.text = 'Albums in Synology lezen';

@@ -17,6 +17,8 @@ The list shows how many photos both albums contain. The details of a dry run exp
 
 An album can be synchronized again at any time: existing albums are completed instead of created twice, and photos that were added in Immich stay there. If an Immich album with the same name already exists in the account, that album is completed.
 
+Only photos from the periods of the chosen albums are read from Immich, so a small album is fast in a large library.
+
 Photos are recognized by name and size, then by name and capture time, and otherwise by the SHA-1 checksum of the original file.
 
 Not copied: public links, comments and the conditions of conditional albums (their current photos are copied).

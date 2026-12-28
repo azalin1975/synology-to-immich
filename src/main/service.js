@@ -10,6 +10,7 @@ export class Service {
   #links;
   #sessions = new Map(); // person id => Synology
   #albums = new Map(); // person id => albums from Synology
+  #checksums = new Map(); // of photos that had to be downloaded to recognize them
   #run = null; // AbortController of the current run
 
   constructor({ settings, links }) {
@@ -23,6 +24,7 @@ export class Service {
 
   async saveServers(servers) {
     this.#requireIdle();
+    this.#checksums.clear(); // photo numbers belong to one Synology
     await this.#settings.saveServers(servers);
     await this.#forgetSessions();
     return this.getSettings();
@@ -121,6 +123,7 @@ export class Service {
           people,
           sharedSpacePerson: people.find(({ id }) => id === this.#sharedSpaceAccountId()),
           links: this.#links,
+          checksums: this.#checksums,
           apply: apply === true,
           signal: run.signal,
           onProgress: (event) => {
