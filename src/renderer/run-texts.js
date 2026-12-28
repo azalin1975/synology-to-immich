@@ -1,25 +1,5 @@
 import { albums as countAlbums, photos } from './counts.js';
 
-/** What a run is doing now, or null for an event that does not change that. */
-export function progressText(event, album) {
-  switch (event.type) {
-    case 'connecting':
-      return 'Verbinding maken met Immich';
-    case 'loading':
-      return `Foto's uit dezelfde periode opzoeken bij ${event.people.join(', ')}`;
-    case 'reading':
-      return 'Albums in Synology lezen';
-    case 'album-start':
-      return `"${album.name}" wordt verwerkt`;
-    case 'checksum':
-      return `"${album.name}": foto ${event.done + 1} van ${event.total} wordt op inhoud vergeleken`;
-    case 'upload':
-      return `"${album.name}": ontbrekende foto ${event.done + 1} van ${event.total} wordt toegevoegd aan Immich`;
-    default:
-      return null;
-  }
-}
-
 /** Summary of a finished or stopped run, as { title, text }. */
 export function summarizeRun(results, { apply, cancelled }) {
   const failed = results.filter(({ error }) => error).length;

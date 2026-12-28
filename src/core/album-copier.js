@@ -23,8 +23,9 @@ export class AlbumCopier {
   #apply;
   #uploadMissing;
   #signal;
+  #onProgress;
 
-  constructor({ albumMakerId, owner, people, photoFinder, photoUploader, links, apply, uploadMissing, signal }) {
+  constructor({ albumMakerId, owner, people, photoFinder, photoUploader, links, apply, uploadMissing, signal, onProgress }) {
     this.#albumMakerId = albumMakerId;
     this.#owner = owner;
     this.#people = people;
@@ -34,6 +35,7 @@ export class AlbumCopier {
     this.#apply = apply;
     this.#uploadMissing = uploadMissing;
     this.#signal = signal;
+    this.#onProgress = onProgress;
   }
 
   /** @param uniqueName whether this is the only Synology album of the owner with this name */
@@ -67,7 +69,7 @@ export class AlbumCopier {
     }
 
     const albumId = await this.#createOrShare(album, existing, members);
-    const counts = await this.#addPhotos(albumId, found);
+    const counts = await this.#addPhotos(album, albumId, found);
     const after = await this.#owner.immich.albumAssetIds(albumId, this.#signal);
     return { ...result, ...counts, synced: true, immichCount: after.size, toAdd: linked.difference(after).size };
   }
@@ -75,7 +77,7 @@ export class AlbumCopier {
   /** Finds the photos in Immich and, when that is wanted, uploads the ones that are missing. */
   async #collectPhotos(album, items) {
     const { found, missing: notFound } = await this.#photoFinder.findAll(album, items);
-    const missing = await this.#photoUploader.addReasons(notFound);
+    const missing = await this.#photoUploader.addReasons(album, notFound);
     if (!this.#apply || !this.#uploadMissing) {
       return { found, missing, uploaded: [] };
     }
@@ -148,10 +150,17 @@ export class AlbumCopier {
   }
 
   /** Everybody adds their own photos. */
-  async #addPhotos(albumId, found) {
+  async #addPhotos(album, albumId, found) {
     const total = { added: 0, present: 0, failed: 0 };
+    const photoCount = [...found.values()].reduce((sum, ids) => sum + ids.size, 0);
+    let done = 0; // photos of the people who are finished
+    const report = (processed) => this.#onProgress({
+      type: 'progress', step: 'adding', albumId: album.id, done: done + processed, total: photoCount,
+    });
+    report(0);
     for (const [person, ids] of found) {
-      const count = await person.immich.addToAlbum(albumId, [...ids], this.#signal);
+      const count = await person.immich.addToAlbum(albumId, [...ids], { signal: this.#signal, onProcessed: report });
+      done += ids.size;
       total.added += count.added;
       total.present += count.present;
       total.failed += count.failed;
