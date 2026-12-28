@@ -1,0 +1,50 @@
+{
+  "name": "synology-to-immich",
+  "productName": "Synology to Immich",
+  "version": "1.0.0",
+  "description": "Copies albums from Synology Photos to Immich, including sharing and photos added by several people",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.0"
+  },
+  "author": {
+    "name": "Alex van Niel"
+  },
+  "homepage": "https://github.com/azalin1975/synology-to-immich",
+  "build": {
+    "appId": "nl.alexvanniel.synology-to-immich",
+    "productName": "Synology to Immich",
+    "files": [
+      "src/**/*"
+    ],
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "category": "Utility",
+      "maintainer": "Alex van Niel <azalin1975@users.noreply.github.com>",
+      "syncDesktopName": true
+    },
+    "publish": null
+  },
+  "desktopName": "synology-to-immich.desktop",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azalin1975/synology-to-immich.git"
+  }
+}

@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { AlbumLinks } from '../src/main/album-links.js';
+import { Service } from '../src/main/service.js';
+import { Settings } from '../src/main/settings.js';
+import { album, asset, photo, startServers } from './fake-servers.js';
+
+const vault = {
+  available: true,
+  encrypt: (text) => Buffer.from(text).toString('base64'),
+  decrypt: (text) => Buffer.from(text, 'base64').toString(),
+};
+
+let folder;
+let servers;
+let service;
+let ids;
+
+async function openService(options = {}) {
+  service = new Service({
+    settings: await Settings.load(join(folder, 'settings.json'), options.vault ?? vault),
+    links: await AlbumLinks.load(join(folder, 'links.json')),
+  });
+}
+
+async function copy(albumIds, apply, person = 'alex') {
+  const events = [];
+  await service.fetchAlbums(ids[person], '123456');
+  await service.copyAlbums({ personId: ids[person], albumIds, apply }, (event) => events.push(event));
+  return events.filter(({ type }) => type === 'album-result');
+}
+
+beforeEach(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'synology-to-immich-'));
+  servers = await startServers({
+    logins: { alex: { id: 1, password: 'pw-a' }, inge: { id: 2, password: 'pw-i', otp: '123456' }, sysadmin: { id: 9, password: 'pw-s' } },
+    immichUsers: { 'key-alex': 'u-alex', 'key-inge': 'u-inge', 'key-tim': 'u-tim', 'key-familie': 'u-familie' },
+    assets: [
+      asset('a1', 'u-alex', 'A1.jpg', 'aaaa'),
+      asset('a2', 'u-alex', 'other-name.jpg', 'found by checksum'),
+      asset('a3', 'u-alex', 'trash.jpg', 'trash', { isTrashed: true }),
+      asset('i1', 'u-inge', 'I1.jpg', 'iiii'),
+      asset('i2', 'u-inge', 'nosize.jpg', 'by time', { exifInfo: {} }),
+      asset('t1', 'u-tim', 'T1.jpg', 'tttt'),
+      asset('f1', 'u-familie', 'Café.jpg', 'ffff'),
+      ...Array.from({ length: 1100 }, (_, i) => asset(`x${i}`, 'u-alex', `x${i}.jpg`, 'x')),
+    ],
+    albums: [
+      album(1, 'Vakantie', 1, [
+        photo(1, 'a1.JPG', 'aaaa', 1),
+        photo(2, 'original.jpg', 'found by checksum', 1),
+        photo(3, 'trash.jpg', 'trash', 1),
+        photo(4, 'I1.jpg', 'iiii', 2),
+        photo(5, 'nosize.jpg', 'by time', 2),
+        photo(6, 'T1.jpg', 'tttt', 3),
+        photo(7, 'Cafe\u0301.jpg', 'ffff', 0),
+        photo(8, 'A1.jpg', 'aaaa', 1),
+      ], [{ name: 'Inge', role: 'view' }, { name: 'opa', role: 'view' }]),
+      album(2, 'Kerst', 1, [photo(20, 'A1.jpg', 'aaaa', 1)], [{ name: 'inge', role: 'view' }]),
+      album(3, 'Kerst', 1, [photo(21, 'A1.jpg', 'aaaa', 1)]),
+      album(4, 'Van Inge', 2, [photo(30, 'I1.jpg', 'iiii', 2)], [{ name: 'alex', role: 'upload' }]),
+      album(5, 'Van sysadmin', 9, [photo(40, 'Café.jpg', 'ffff', 0), photo(41, 'I1.jpg', 'iiii', 2)],
+        [{ name: 'alex', role: 'view' }, { name: 'sysadmin', role: 'manage' }]),
+    ],
+  });
+  await openService();
+  await service.saveServers({ synology: { url: `${servers.url}/` }, immich: { url: `${servers.url}/api` } });
+  ids = {};
+  for (const name of ['alex', 'inge', 'tim', 'familie']) {
+    const person = { name, immichApiKey: `key-${name}` };
+    if (['alex', 'inge'].includes(name)) {
+      Object.assign(person, { synologyUsername: name, synologyPassword: `pw-${name[0]}` });
+    }
+    ids[name] = (await service.savePerson(person)).id;
+  }
+  await service.saveSharedSpacePerson(ids.familie);
+});
+
+afterEach(async () => {
+  await service.close();
+  servers.close();
+  await rm(folder, { recursive: true });
+});
+
+test('lists only the albums of the chosen person', async () => {
+  const { albums } = await service.fetchAlbums(ids.alex);
+  assert.deepEqual(albums.map(({ name }) => name), ['Vakantie', 'Kerst', 'Kerst']);
+  assert.deepEqual(albums[0].sharedWith, ['Inge', 'opa']);
+});
+
+test('dry run finds the photos but writes nothing', async () => {
+  const [result] = await copy([1], false);
+  assert.equal(servers.writes.length, 0);
+  assert.deepEqual(result.found, [
+    { personId: ids.alex, count: 2 },
+    { personId: ids.inge, count: 2 },
+    { personId: ids.tim, count: 1 },
+    { personId: ids.familie, count: 1 },
+  ]);
+  assert.deepEqual(result.missing.map(({ filename }) => filename), ['trash.jpg']);
+  assert.equal(result.identical, 1);
+  assert.deepEqual(result.unknownMembers, ['opa']);
+  assert.equal(result.exists, false);
+});
+
+test('real run creates a shared album and everybody adds their own photos', async () => {
+  const [result] = await copy([1], true);
+  assert.equal(result.added, 6);
+  assert.equal(result.immichCount, 6);
+  const [created] = servers.immichAlbums.values();
+  assert.deepEqual([...created.assets].sort(), ['a1', 'a2', 'f1', 'i1', 'i2', 't1']);
+  assert.deepEqual(Object.fromEntries(created.users), {
+    'u-alex': 'owner', 'u-inge': 'editor', 'u-tim': 'editor', 'u-familie': 'editor',
+  });
+});
+
+test('running again completes the same album, also after a rename in Immich', async () => {
+  await copy([1], true);
+  const [created] = servers.immichAlbums.values();
+  created.albumName = 'Renamed';
+  created.assets.delete('i1');
+  created.users.set('u-inge', 'viewer');
+  const [result] = await copy([1], true);
+  assert.equal(servers.immichAlbums.size, 1);
+  assert.deepEqual([result.added, result.present], [1, 5]);
+  assert.equal(created.users.get('u-inge'), 'editor');
+});
+
+test('someone without an Immich account can use the account of someone else', async () => {
+  const { id } = await service.savePerson({
+    name: 'sysadmin', synologyUsername: 'sysadmin', synologyPassword: 'pw-s', immichPersonId: ids.familie,
+  });
+  ids.sysadmin = id;
+  const [result] = await copy([5], true, 'sysadmin');
+  assert.equal(result.added, 2);
+  await copy([5], true, 'sysadmin');
+  assert.equal(servers.immichAlbums.size, 1);
+  assert.deepEqual(Object.fromEntries([...servers.immichAlbums.values()][0].users), {
+    'u-familie': 'owner', 'u-alex': 'viewer', 'u-inge': 'editor',
+  });
+  assert.ok((await service.fetchAlbums(id)).albums[0].syncedAt);
+  assert.equal((await service.checkPerson(id)).immich.name, 'u-familie');
+
+  // Links are one level deep, and disappear together with the account
+  await assert.rejects(service.savePerson({ id: ids.tim, name: 'tim', immichPersonId: id }), { code: 'invalid-link' });
+  await assert.rejects(service.savePerson({ id: ids.familie, name: 'familie', immichPersonId: ids.tim }), { code: 'invalid-link' });
+  await service.removePerson(ids.familie);
+  await assert.rejects(service.copyAlbums({ personId: id, albumIds: [5], apply: true }), { code: 'no-api-key' });
+});
+
+test('compares an album that changed on both sides after it was copied', async () => {
+  await copy([1], true);
+  const [created] = servers.immichAlbums.values();
+  created.assets.add('x1'); // added in Immich only
+  servers.albums[0].items.push(photo(9, 'x5.jpg', 'x', 1)); // added in Synology only
+
+  const { albums } = await service.fetchAlbums(ids.alex);
+  assert.deepEqual([albums[0].immichCount, albums[1].immichCount], [7, null]);
+
+  const [dry] = await copy([1], false);
+  assert.deepEqual([dry.total, dry.immichCount, dry.toAdd, dry.onlyInImmich], [9, 7, 1, 1]);
+  // The reasons have to explain the whole difference
+  assert.equal(dry.total - dry.toAdd - dry.missing.length - dry.identical + dry.onlyInImmich, dry.immichCount);
+
+  const [real] = await copy([1], true);
+  assert.deepEqual([real.added, real.immichCount, real.toAdd], [1, 8, 0]);
+  assert.ok(created.assets.has('x1'));
+});
+
+test('still shows the Synology albums when Immich cannot be reached', async () => {
+  await service.savePerson({ id: ids.alex, name: 'alex', synologyUsername: 'alex', immichApiKey: 'wrong' });
+  const { albums, immichError } = await service.fetchAlbums(ids.alex);
+  assert.equal(albums.length, 3);
+  assert.equal(immichError.code, 'http');
+});
+
+test('albums with the same name stay separate', async () => {
+  await copy([2, 3], true);
+  await copy([2, 3], true);
+  assert.equal(servers.immichAlbums.size, 2);
+});
+
+test('people without photos in the album keep view rights', async () => {
+  await copy([2], true);
+  assert.equal([...servers.immichAlbums.values()][0].users.get('u-inge'), 'viewer');
+});
+
+test('asks for a verification code once and then trusts the device', async () => {
+  await assert.rejects(service.fetchAlbums(ids.inge), { code: 'otp-required' });
+  await assert.rejects(service.fetchAlbums(ids.inge, '000000'), { code: 'otp-invalid' });
+  assert.equal((await service.fetchAlbums(ids.inge, '123456')).albums.length, 1);
+  await service.close();
+  await openService();
+  assert.equal((await service.fetchAlbums(ids.inge)).albums.length, 1);
+});
+
+test('logs in again when the Synology session expired', async () => {
+  await service.fetchAlbums(ids.alex);
+  servers.sessions.clear();
+  assert.equal((await service.fetchAlbums(ids.alex)).albums.length, 3);
+});
+
+test('reports wrong passwords, wrong keys and double accounts', async () => {
+  await service.savePerson({ id: ids.alex, name: 'alex', synologyUsername: 'alex', synologyPassword: 'wrong' });
+  await assert.rejects(service.fetchAlbums(ids.alex), { code: 'synology-password' });
+  await service.savePerson({ id: ids.tim, name: 'tim', immichApiKey: 'wrong' });
+  await assert.rejects(service.checkPerson(ids.tim), { code: 'http' });
+  await service.savePerson({ id: ids.tim, name: 'tim', immichApiKey: 'key-familie' });
+  await service.savePerson({ id: ids.alex, name: 'alex', synologyUsername: 'alex', synologyPassword: 'pw-a' });
+  await assert.rejects(copy([1], true), { code: 'same-immich-account' });
+  assert.equal(servers.writes.length, 0);
+});
+
+test('can be cancelled', async () => {
+  await service.fetchAlbums(ids.alex);
+  const outcome = await service.copyAlbums({ personId: ids.alex, albumIds: [1], apply: true }, () => service.cancel());
+  assert.equal(outcome.cancelled, true);
+  assert.equal(servers.writes.length, 0);
+});
+
+test('secrets are encrypted on disk and never sent to the interface', async () => {
+  const file = await readFile(join(folder, 'settings.json'), 'utf8');
+  for (const text of [file, JSON.stringify(service.getSettings())]) {
+    assert.doesNotMatch(text, /pw-a|key-alex/);
+  }
+  assert.equal(service.getSettings().people[0].hasImmichApiKey, true);
+});
+
+test('without a keyring secrets are not written to disk', async () => {
+  await openService({ vault: { available: false } });
+  await service.savePerson({ name: 'new', immichApiKey: 'key-new' });
+  const settings = JSON.parse(await readFile(join(folder, 'settings.json'), 'utf8'));
+  assert.ok(settings.people.every(({ secrets }) => Object.keys(secrets).length === 0));
+});
+
+test('keeps a password that was not filled in again, unless the username changes', async () => {
+  await service.savePerson({ id: ids.alex, name: 'Alex', synologyUsername: 'alex', synologyPassword: '' });
+  assert.equal(service.getSettings().people[0].hasSynologyPassword, true);
+  await service.savePerson({ id: ids.alex, name: 'Alex', synologyUsername: 'other' });
+  assert.equal(service.getSettings().people[0].hasSynologyPassword, false);
+});

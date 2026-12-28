@@ -1,0 +1,87 @@
+import { AlbumsView, dot } from './albums-view.js';
+import { call } from './backend.js';
+import { h } from './dom.js';
+import { SettingsView } from './settings-view.js';
+
+// Clearly different from each other, also for people who are color blind
+const COLORS = ['#2a84a4', '#e08e0b', '#7a4fa3', '#4c9a5b', '#c2577e', '#5b7be0', '#8a6d3b', '#2fa39a'];
+
+class App {
+  settings = null;
+  #running = false;
+  #current = 'settings'; // 'settings' or a person id
+  #settingsView = new SettingsView(this);
+  #albumViews = new Map(); // person id => AlbumsView
+
+  async start() {
+    window.api.onProgress((event) => this.#albumViews.get(this.#current)?.onProgress(event));
+    this.settings = await call('getSettings');
+    this.#current = this.#albumMakers()[0]?.id ?? 'settings';
+    this.renderSidebar();
+    this.renderMain();
+  }
+
+  get people() {
+    return this.settings.people.map((person, index) => ({ ...person, color: COLORS[index % COLORS.length] }));
+  }
+
+  person(id) {
+    return this.people.find((person) => person.id === id);
+  }
+
+  /** Accounts may have changed, so albums have to be fetched again. */
+  setSettings(settings) {
+    this.settings = settings;
+    this.#albumViews.clear();
+    this.renderSidebar();
+    this.renderMain();
+  }
+
+  /** Results of a run stay on screen, so switching is blocked until it is finished. */
+  setRunning(running) {
+    this.#running = running;
+    this.renderSidebar();
+  }
+
+  renderSidebar() {
+    const link = (id, ...content) => h('button', {
+      class: 'nav-link',
+      'aria-current': id === this.#current ? 'page' : null,
+      disabled: this.#running && id !== this.#current,
+      onclick: () => {
+        this.#current = id;
+        this.renderSidebar();
+        this.renderMain();
+      },
+    }, ...content);
+
+    const makers = this.#albumMakers();
+    document.getElementById('sidebar').replaceChildren(
+      h('p', { class: 'app-name' }, 'Synology to Immich'),
+      h('div', { class: 'nav-people' }, makers.length > 0
+        ? makers.map((person) => link(person.id, dot(person), person.name))
+        : h('p', { class: 'nav-empty' }, 'Voeg bij Instellingen iemand met een Synology-account toe.')),
+      link('settings', 'Instellingen'));
+  }
+
+  renderMain() {
+    const main = document.getElementById('main');
+    main.replaceChildren(...this.#view().render());
+  }
+
+  #albumMakers() {
+    return this.people.filter(({ synologyUsername }) => synologyUsername);
+  }
+
+  #view() {
+    if (this.#current === 'settings') {
+      return this.#settingsView;
+    }
+    if (!this.#albumViews.has(this.#current)) {
+      this.#albumViews.set(this.#current, new AlbumsView(this, this.person(this.#current)));
+    }
+    return this.#albumViews.get(this.#current);
+  }
+}
+
+new App().start();

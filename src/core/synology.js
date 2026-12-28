@@ -1,0 +1,164 @@
+import { AppError } from './errors.js';
+
+export const SHARED_SPACE_OWNER = 0; // Synology's owner id for the Shared Space
+
+const DEVICE_NAME = 'synology-to-immich';
+const SESSION_ERRORS = [106, 107, 119];
+const LOGIN_ERRORS = {
+  400: 'synology-password',
+  401: 'synology-disabled',
+  402: 'synology-permission',
+  404: 'otp-invalid',
+  407: 'synology-blocked',
+};
+
+/** Read-only client for one Synology Photos user. */
+export class Synology {
+  userId = null;
+  deviceId;
+  #http;
+  #url;
+  #username;
+  #sid = null;
+  #versions = new Map();
+
+  constructor({ http, url, username, deviceId = null }) {
+    this.#http = http;
+    this.#url = url;
+    this.#username = username;
+    this.deviceId = deviceId;
+  }
+
+  get loggedIn() {
+    return this.#sid !== null;
+  }
+
+  async login(password, otp = null) {
+    const form = {
+      api: 'SYNO.API.Auth', version: 6, method: 'login', format: 'sid', account: this.#username, passwd: password,
+    };
+    const trusted = this.deviceId ? { device_id: this.deviceId, device_name: DEVICE_NAME } : {};
+    let result = await this.#auth({ ...form, ...trusted });
+
+    if ([403, 406].includes(result.error?.code)) {
+      if (!otp) {
+        throw new AppError('otp-required');
+      }
+      const token = result.error.errors?.token;
+      result = await this.#auth({
+        ...form,
+        ...(token ? { version: 7, token } : {}),
+        otp_code: otp,
+        enable_device_token: 'yes', // no code needed next time
+        device_name: DEVICE_NAME,
+      });
+    }
+    if (!result.success) {
+      const code = result.error?.code;
+      throw new AppError(LOGIN_ERRORS[code] ?? 'synology-api', { api: 'login', code });
+    }
+    this.#sid = result.data.sid;
+    this.deviceId = result.data.device_id ?? result.data.did ?? this.deviceId;
+
+    const me = await this.#call('SYNO.Foto.UserInfo', 'me', 1);
+    this.userId = Number(me.id ?? me.user?.id);
+    if (!(this.userId > 0)) {
+      throw new AppError('synology-api', { api: 'UserInfo', code: 'id' });
+    }
+  }
+
+  async logout() {
+    if (!this.#sid) {
+      return;
+    }
+    const sid = this.#sid;
+    this.#sid = null;
+    // Not important when this fails: the session expires by itself
+    await this.#auth({ api: 'SYNO.API.Auth', version: 6, method: 'logout', _sid: sid }).catch(() => {});
+  }
+
+  /** Albums created by this user. */
+  async ownAlbums(signal) {
+    const albums = await this.#list('SYNO.Foto.Browse.Album', 5, 500, {
+      additional: JSON.stringify(['sharing_info']),
+    }, signal);
+    return albums.filter((album) => Number(album.owner_user_id ?? this.userId) === this.userId);
+  }
+
+  items(albumId, signal) {
+    return this.#list('SYNO.Foto.Browse.Item', 6, 1000, {
+      album_id: albumId,
+      additional: JSON.stringify(['thumbnail']),
+    }, signal);
+  }
+
+  /** SHA-1 of the original file, or null when it cannot be downloaded. */
+  async checksum(item, albumId, signal) {
+    const thumbnail = item.additional?.thumbnail ?? {};
+    const query = {
+      api: Number(item.owner_user_id) === SHARED_SPACE_OWNER ? 'SYNO.FotoTeam.Download' : 'SYNO.Foto.Download',
+      method: 'download',
+      version: 2,
+      album_id: albumId,
+      _sid: this.#sid,
+    };
+    // Linked duplicates are stored under another unit id
+    const byUnit = {
+      ...query,
+      unit_id: JSON.stringify([thumbnail.unit_id ?? item.id]),
+      cache_key: thumbnail.cache_key ?? `${item.id}_${Math.floor((item.indexed_time ?? 0) / 1000)}`,
+    };
+    const byItem = { ...query, item_id: JSON.stringify([item.id]) };
+
+    return await this.#http.sha1(this.#entry(byUnit), { signal })
+      ?? await this.#http.sha1(this.#entry(byItem), { signal });
+  }
+
+  async #list(api, maxVersion, limit, params, signal) {
+    const version = await this.#version(api, maxVersion);
+    const result = [];
+    for (;;) {
+      const page = await this.#call(api, 'list', version, { ...params, offset: result.length, limit }, signal);
+      result.push(...page.list ?? []);
+      if ((page.list?.length ?? 0) < limit) {
+        return result;
+      }
+    }
+  }
+
+  /** Highest version supported by both the NAS and this app. */
+  async #version(api, max) {
+    if (!this.#versions.has(api)) {
+      const query = new URLSearchParams({ api: 'SYNO.API.Info', version: 1, method: 'query', query: api });
+      const info = await this.#http.json('GET', `${this.#url}/webapi/query.cgi?${query}`);
+      this.#versions.set(api, Math.min(max, info?.data?.[api]?.maxVersion ?? max));
+    }
+    return this.#versions.get(api);
+  }
+
+  async #call(api, method, version, params = {}, signal) {
+    const url = this.#entry({ api, method, version, _sid: this.#sid, ...params });
+    const result = await this.#http.json('GET', url, { signal });
+    if (!result?.success) {
+      const code = result?.error?.code;
+      if (SESSION_ERRORS.includes(code)) {
+        this.#sid = null;
+        throw new AppError('synology-session');
+      }
+      throw new AppError('synology-api', { api: `${api}.${method}`, code });
+    }
+    return result.data ?? {};
+  }
+
+  #entry(query) {
+    return `${this.#url}/webapi/entry.cgi?${new URLSearchParams(query)}`;
+  }
+
+  async #auth(form) {
+    return await this.#http.json('POST', `${this.#url}/webapi/auth.cgi`, {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(form).toString(),
+      retry: false,
+    }) ?? {};
+  }
+}

@@ -1,0 +1,114 @@
+import http from 'node:http';
+import https from 'node:https';
+import { createHash } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { AppError } from './errors.js';
+
+const IDLE_TIMEOUT = 180_000; // large videos may take long, but must keep moving
+const MAX_ATTEMPTS = 4;
+
+/** HTTP client for one server, with retries for temporary errors. */
+export class HttpClient {
+  #agent;
+  #retryDelay;
+
+  constructor({ allowSelfSigned = false, retryDelay = 2000 } = {}) {
+    this.#agent = {
+      'http:': new http.Agent({ keepAlive: true, maxSockets: 6 }),
+      'https:': new https.Agent({ keepAlive: true, maxSockets: 6, rejectUnauthorized: !allowSelfSigned }),
+    };
+    this.#retryDelay = retryDelay;
+  }
+
+  /** Set retry to false for requests that must not be repeated, such as creating something. */
+  async json(method, url, { headers = {}, body, signal, retry = true } = {}) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.#jsonOnce(method, url, { headers, body, signal });
+      } catch (error) {
+        const temporary = error.code === 'connection' || error.details?.status === 429 || error.details?.status >= 500;
+        if (!retry || !temporary || attempt >= MAX_ATTEMPTS) {
+          throw error;
+        }
+        await sleep(attempt * this.#retryDelay, undefined, { signal }).catch(() => {
+          throw new AppError('cancelled');
+        });
+      }
+    }
+  }
+
+  /** Streams a file through SHA-1 without storing it. Returns null when the answer is not a file. */
+  async sha1(url, { signal } = {}) {
+    const response = await this.#open('GET', url, { signal });
+    // Synology reports errors as JSON with HTTP status 200
+    if (response.statusCode !== 200 || /json|html|text/i.test(response.headers['content-type'] ?? '')) {
+      response.resume();
+      return null;
+    }
+    const hash = createHash('sha1');
+    let size = 0;
+    await this.#read(response, url, signal, (chunk) => {
+      hash.update(chunk);
+      size += chunk.length;
+    });
+    return size > 0 ? hash.digest('hex') : null;
+  }
+
+  close() {
+    Object.values(this.#agent).forEach((agent) => agent.destroy());
+  }
+
+  async #jsonOnce(method, url, options) {
+    const response = await this.#open(method, url, options);
+    const chunks = [];
+    await this.#read(response, url, options.signal, (chunk) => chunks.push(chunk));
+    const text = Buffer.concat(chunks).toString('utf8');
+    const status = response.statusCode;
+
+    let data = null;
+    try {
+      data = text === '' ? null : JSON.parse(text);
+    } catch {
+      if (status < 400) {
+        throw new AppError('unexpected-response', { host: new URL(url).host, status });
+      }
+    }
+    if (status >= 300) {
+      const message = data?.message ?? response.headers.location ?? '';
+      throw new AppError('http', { host: new URL(url).host, status, message: [message].flat().join(', ') });
+    }
+    return data;
+  }
+
+  #open(method, url, { headers = {}, body, signal }) {
+    const target = new URL(url);
+    const client = target.protocol === 'https:' ? https : http;
+    return new Promise((resolve, reject) => {
+      const request = client.request(target, { method, headers, signal, agent: this.#agent[target.protocol] }, resolve);
+      request.setTimeout(IDLE_TIMEOUT, () => request.destroy(new Error('timeout')));
+      request.on('error', (error) => reject(this.#translate(error, target, signal)));
+      request.end(body);
+    });
+  }
+
+  async #read(response, url, signal, onChunk) {
+    try {
+      for await (const chunk of response) {
+        onChunk(chunk);
+      }
+    } catch (error) {
+      throw this.#translate(error, new URL(url), signal);
+    }
+  }
+
+  #translate(error, target, signal) {
+    if (signal?.aborted) {
+      return new AppError('cancelled');
+    }
+    const certificateError = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(error.code ?? '');
+    return new AppError(certificateError ? 'certificate' : 'connection', {
+      host: target.host,
+      reason: error.code ?? error.message,
+    });
+  }
+}
