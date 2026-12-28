@@ -20,7 +20,7 @@ export const asset = (id, owner, filename, content, extra = {}) => ({
 export async function startServers({ logins, albums, assets, immichUsers }) {
   const state = { immichAlbums: new Map(), writes: [], sessions: new Map(), trusted: new Set(), albums };
   const publicItem = ({ content, ...item }) => item;
-  const publicAlbum = ({ items, ...rest }) => rest;
+  const publicAlbum = ({ items, creator, ...rest }) => rest;
 
   function synology(path, query, form) {
     if (path.endsWith('auth.cgi')) {
@@ -52,7 +52,12 @@ export async function startServers({ logins, albums, assets, immichUsers }) {
     });
     switch (query.api) {
       case 'SYNO.Foto.UserInfo': return { success: true, data: { id: user } };
-      case 'SYNO.Foto.Browse.Album': return page(state.albums.map(publicAlbum));
+      case 'SYNO.Foto.Browse.Album':
+        return page(state.albums.filter((a) => (a.creator ?? a.owner_user_id) === user).map(publicAlbum));
+      case 'SYNO.Foto.Sharing.Misc':
+        return page([{ name: 'Vakantie' }]);
+      case 'SYNO.FotoTeam.Browse.Folder':
+        return page([{ name: '/Kerst 2012' }]);
       case 'SYNO.Foto.Browse.Item':
         return page(state.albums.find(({ id }) => id === Number(query.album_id)).items.map(publicItem));
       default: {

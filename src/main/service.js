@@ -70,7 +70,10 @@ export class Service {
   }
 
   async fetchAlbums(id, otp) {
-    const albums = await this.#withSynology(id, otp, (session) => session.ownAlbums());
+    const { albums, otherSources } = await this.#withSynology(id, otp, async (session) => {
+      const list = await session.ownAlbums();
+      return { albums: list, otherSources: list.length === 0 ? await session.otherSources() : null };
+    });
     this.#albums.set(id, albums);
     const username = this.#settings.person(id).synologyUsername.toLowerCase();
     const { counts, error } = await this.#immichCounts(id);
@@ -90,6 +93,7 @@ export class Service {
         };
       }),
       immichError: error,
+      otherSources,
     };
   }
 

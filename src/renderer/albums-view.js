@@ -8,6 +8,7 @@ export class AlbumsView {
   #app;
   #person;
   #albums = null;
+  #otherSources = null; // only when there are no albums
   #selected = new Set();
   #results = new Map(); // album id => result
   #open = new Set(); // album ids with visible details
@@ -123,9 +124,9 @@ export class AlbumsView {
     }
     const visible = this.#visibleAlbums();
     if (visible.length === 0) {
-      list.replaceChildren(h('li', { class: 'empty' }, this.#albums.length === 0
-        ? `${this.#person.name} heeft zelf geen albums gemaakt. Gedeelde albums staan bij de persoon die ze heeft gemaakt.`
-        : 'Geen album met deze naam.'));
+      list.replaceChildren(this.#albums.length === 0
+        ? this.#noAlbums()
+        : h('li', { class: 'empty' }, 'Geen album met deze naam.'));
       return;
     }
     list.replaceChildren(...visible.map((album) => {
@@ -133,6 +134,19 @@ export class AlbumsView {
       this.#rows.set(album.id, row);
       return row;
     }));
+  }
+
+  #noAlbums() {
+    const { sharedAlbums, sharedSpaceFolders } = this.#otherSources;
+    const found = (names, description, advice) => names.length > 0 && h('div', {},
+      h('p', {}, h('strong', {}, `${names.length} ${description}`), `: ${names.slice(0, 15).join(', ')}${names.length > 15 ? ' en meer' : ''}.`),
+      h('p', {}, advice));
+    return h('li', { class: 'empty' },
+      h('p', {}, `Synology geeft geen albums terug die gemaakt zijn door de gebruiker "${this.#person.synologyUsername}".`),
+      found(sharedAlbums, 'albums die anderen met deze gebruiker delen',
+        'Haal deze albums op bij de persoon die ze heeft gemaakt.'),
+      found(sharedSpaceFolders, 'mappen in de gedeelde ruimte',
+        'Dit zijn mappen, geen albums. Importeer ze met de Immich-CLI en de optie --album.'));
   }
 
   #updateRow(album) {
@@ -271,6 +285,7 @@ export class AlbumsView {
       const result = await withOtp(this.#person.name, (otp) => call('fetchAlbums', this.#person.id, otp));
       if (result) {
         this.#error = result.immichError && `De aantallen in Immich konden niet worden opgehaald. ${errorText(result.immichError)}`;
+        this.#otherSources = result.otherSources;
         this.#albums = result.albums.sort((a, b) => a.name.localeCompare(b.name, 'nl', { numeric: true }));
         this.#results.clear();
         this.#open.clear();
