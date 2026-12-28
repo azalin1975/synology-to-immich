@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="#0f5c66"/>
+  <!-- Photo that rises out of the NAS -->
+  <g transform="rotate(-7 256 220)">
+    <rect x="146" y="76" width="220" height="270" rx="16" fill="#ffffff"/>
+    <rect x="166" y="96" width="180" height="170" rx="6" fill="#bfe0e4"/>
+    <circle cx="302" cy="138" r="19" fill="#e08e0b"/>
+    <path d="M166 266v-38l52-58 44 50 26-26 58 60v6a6 6 0 0 1-6 6H172a6 6 0 0 1-6-6z" fill="#2a84a4"/>
+  </g>
+  <!-- NAS with two drive bays -->
+  <rect x="86" y="296" width="340" height="140" rx="26" fill="#14272e"/>
+  <rect x="112" y="322" width="128" height="88" rx="10" fill="#e4ecee"/>
+  <rect x="252" y="322" width="128" height="88" rx="10" fill="#e4ecee"/>
+  <rect x="130" y="384" width="60" height="9" rx="4.5" fill="#51666e"/>
+  <rect x="270" y="384" width="60" height="9" rx="4.5" fill="#51666e"/>
+  <circle cx="403" cy="342" r="8" fill="#e08e0b"/>
+</svg>
