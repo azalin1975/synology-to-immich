@@ -51,18 +51,14 @@ sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
 ### Publish a new version
 
-```bash
-npm version minor # or patch, or major
-git push --follow-tags
-```
-
-GitHub Actions then tests the code, builds the package and publishes it as a release.
+Merge a pull request. GitHub Actions then tests the code, builds the package and publishes it as a release, one patch version higher than the last one. For a bigger step, such as 1.1.0, set that `version` in `package.json` in the pull request.
 
 | Folder | Contents |
 | --- | --- |
 | `src/core` | Synology and Immich clients and the copying itself, without Electron |
 | `src/main` | Electron main process, settings and the service used by the interface |
 | `src/renderer` | Interface (Dutch), plain JavaScript without a build step |
+| `scripts` | Chooses the version of a release |
 | `test` | Tests against fake Synology and Immich servers |
 
 ## Where data is stored

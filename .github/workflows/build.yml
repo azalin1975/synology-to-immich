@@ -1,27 +1,38 @@
 name: Build
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: read
 
+# Releases are made one by one, so two of them never get the same version
+concurrency:
+  group: ${{ github.event.pull_request.merged && 'release' || github.head_ref }}
+  cancel-in-progress: ${{ !github.event.pull_request.merged }}
+
 jobs:
   build:
+    if: github.event.action != 'closed' || github.event.pull_request.merged
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merged && github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0 # the tags are needed to choose the next version
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - name: Check that the tag matches package.json
-        if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Choose the version
+        id: version
+        run: |
+          version=$(scripts/set-release-version.sh)
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm test
       - run: npm run dist
@@ -33,7 +44,7 @@ jobs:
           retention-days: 7
 
   release:
-    if: github.ref_type == 'tag'
+    if: github.event.pull_request.merged
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -44,7 +55,9 @@ jobs:
         with:
           name: deb
       - name: Publish the package as a release
-        run: gh release create "$GITHUB_REF_NAME" *.deb --verify-tag --generate-notes
+        run: gh release create "v$VERSION" *.deb --target "$COMMIT" --generate-notes
         env:
+          VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
