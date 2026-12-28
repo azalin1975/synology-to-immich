@@ -1,6 +1,7 @@
 import { photos } from './counts.js';
 import { h } from './dom.js';
 import { errorText } from './messages.js';
+import { missingReasonText } from './missing-reasons.js';
 import { personDot } from './person-dot.js';
 
 const signed = (count) => (count > 0 ? `+${count}` : `\u2212${-count}`);
@@ -18,6 +19,9 @@ export function albumDetails(result, personOf) {
     (result.exists || result.synced) && comparison(result),
     sharing(result, personOf),
     result.synced && h('p', {}, `${photos(result.added)} toegevoegd, ${photos(result.present)} stonden er al in.`),
+    result.uploaded > 0 && h('p', {}, `Uit Synology gekopieerd omdat ze in Immich ontbraken: ${photos(result.uploaded)}.`),
+    result.uploadedLive > 0 && h('p', { class: 'warning' },
+      `Bij ${photos(result.uploadedLive)} met bewegend beeld (Live Photo) is alleen de foto gekopieerd, niet het filmpje.`),
     result.failed > 0 && h('p', { class: 'error' }, `Immich weigerde ${photos(result.failed)}.`),
     result.missing.length > 0 && missingPhotos(result.missing, personOf));
 }
@@ -50,8 +54,13 @@ function sharing({ members, unknownMembers }, personOf) {
 }
 
 function missingPhotos(missing, personOf) {
+  const possible = missing.filter(({ reason }) => !reason).length;
   return h('div', {},
-    h('p', { class: 'warning' }, `${photos(missing.length)} niet gevonden in Immich. Importeer ze eerst en zet het album daarna opnieuw over.`),
-    h('ul', { class: 'missing' }, missing.map(({ filename, personId }) =>
-      h('li', {}, filename, h('span', {}, personId ? personOf(personId).name : 'onbekende maker')))));
+    h('p', { class: 'warning' }, `${photos(missing.length)} niet gevonden in Immich.`),
+    possible > 0 && h('p', {},
+      `Uit Synology te kopiëren: ${photos(possible)}. Kies daarvoor Overzetten naar Immich en vink het kopiëren aan.`),
+    h('ul', { class: 'missing' }, missing.map(({ filename, personId, reason }) =>
+      h('li', {},
+        h('div', {}, filename, reason && h('small', {}, missingReasonText(reason))),
+        h('span', {}, personId ? personOf(personId).name : 'onbekende maker')))));
 }

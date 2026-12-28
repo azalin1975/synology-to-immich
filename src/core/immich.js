@@ -1,3 +1,4 @@
+import { multipartForm } from './multipart.js';
 import { PhotoIndex } from './photo-index.js';
 
 const ADD_CHUNK_SIZE = 500;
@@ -91,11 +92,36 @@ export class Immich {
   }
 
   async findByChecksum(checksum, signal) {
+    const { assetId, isTrashed } = await this.#checkChecksum(checksum, signal);
+    return isTrashed ? null : assetId ?? null;
+  }
+
+  async isTrashed(checksum, signal) {
+    return Boolean((await this.#checkChecksum(checksum, signal)).isTrashed);
+  }
+
+  /**
+   * Adds a photo to the library of this person.
+   * Can be repeated safely, because Immich recognizes a file that it already has.
+   * @param photo { filename, taken, size, open }, where open returns the chunks of the file
+   * @returns { assetId, isNew }
+   */
+  async upload({ filename, taken, size, open }, signal) {
+    const { headers, body } = multipartForm({
+      filename,
+      fileCreatedAt: taken.toISOString(),
+      fileModifiedAt: taken.toISOString(),
+    }, { field: 'assetData', name: filename, size, open });
+    const { id, status } = await this.#send('POST', '/assets', { headers, body, signal });
+    return { assetId: id, isNew: status === 'created' };
+  }
+
+  async #checkChecksum(checksum, signal) {
     const { results: [result] } = await this.#request('POST', '/assets/bulk-upload-check', {
       body: { assets: [{ id: 'check', checksum }] },
       signal,
     });
-    return result.isTrashed ? null : result.assetId ?? null;
+    return result;
   }
 
   async *#search(filter, signal) {
@@ -120,15 +146,18 @@ export class Immich {
   }
 
   #request(method, path, { body, signal, retry } = {}) {
-    return this.#http.json(method, `${this.#url}/api${path}`, {
-      headers: {
-        Accept: 'application/json',
-        'x-api-key': this.#apiKey,
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-      },
+    return this.#send(method, path, {
+      headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body && JSON.stringify(body),
       signal,
       retry,
+    });
+  }
+
+  #send(method, path, { headers, ...options }) {
+    return this.#http.json(method, `${this.#url}/api${path}`, {
+      headers: { Accept: 'application/json', 'x-api-key': this.#apiKey, ...headers },
+      ...options,
     });
   }
 }

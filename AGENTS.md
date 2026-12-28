@@ -23,6 +23,7 @@ These agreements were made with the owner of the project. Follow them in every c
 ## Rules for photos
 
 - Never change or delete photos, neither in Synology nor in Immich. Only read from Synology.
+- Only upload photos to Immich when the user asked for it in that run, and only to the account of a person who is certainly the owner.
 - Synchronizing an album again only adds what is missing.
 
 ## Before a pull request

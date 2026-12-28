@@ -1,5 +1,5 @@
 import { call } from './backend.js';
-import { field } from './dialogs.js';
+import { checkbox, field } from './dialogs.js';
 import { h } from './dom.js';
 
 /** @param onSaved receives the new settings */
@@ -35,8 +35,4 @@ export function serversForm({ synology, immich }, onSaved) {
   h('div', { class: 'form-buttons' }, h('button', {}, 'Servers opslaan'), saved),
   error);
   return form;
-}
-
-function checkbox(label, name, checked) {
-  return h('label', { class: 'checkbox' }, h('input', { type: 'checkbox', name, checked: Boolean(checked) }), label);
 }

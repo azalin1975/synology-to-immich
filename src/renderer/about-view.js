@@ -18,7 +18,7 @@ export class AboutView {
           h('img', { src: 'icon.svg', alt: '', width: 72, height: 72 }),
           h('div', {}, h('h2', {}, 'Synology to Immich'), h('p', {}, `Versie ${version}`))),
         h('p', {}, 'Zet albums uit Synology Photos over naar Immich, met de personen met wie ze gedeeld zijn en de foto\'s die anderen hebben toegevoegd.'),
-        h('p', {}, 'Het programma koppelt alleen foto\'s die al in Immich staan. Het uploadt, wijzigt of verwijdert geen foto\'s en leest alleen uit Synology.'),
+        h('p', {}, 'Het programma koppelt foto\'s die al in Immich staan. Foto\'s die daar ontbreken, kopieert het alleen als je dat bij het overzetten aanvinkt. Het wijzigt of verwijdert geen foto\'s en leest alleen uit Synology.'),
         h('dl', {},
           h('dt', {}, 'Gemaakt door'), h('dd', {}, 'Alex van Niel'),
           h('dt', {}, 'Instellingen staan in'), h('dd', { class: 'path' }, dataFolder),

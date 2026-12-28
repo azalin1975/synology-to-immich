@@ -17,6 +17,7 @@ const vault = {
 
 let folder;
 let servers;
+let assets; // photos in Immich
 let service;
 let ids;
 
@@ -27,28 +28,29 @@ async function openService(options = {}) {
   });
 }
 
-async function copy(albumIds, apply, person = 'alex') {
+async function copy(albumIds, apply, person = 'alex', uploadMissing = false) {
   const events = [];
   await service.fetchAlbums(ids[person], '123456');
-  await service.copyAlbums({ personId: ids[person], albumIds, apply }, (event) => events.push(event));
+  await service.copyAlbums({ personId: ids[person], albumIds, apply, uploadMissing }, (event) => events.push(event));
   return events.filter(({ type }) => type === 'album-result');
 }
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'synology-to-immich-'));
+  assets = [
+    asset('a1', 'u-alex', 'A1.jpg', 'aaaa'),
+    asset('a2', 'u-alex', 'other-name.jpg', 'found by checksum'),
+    asset('a3', 'u-alex', 'trash.jpg', 'trash', { isTrashed: true }),
+    asset('i1', 'u-inge', 'I1.jpg', 'iiii'),
+    asset('i2', 'u-inge', 'nosize.jpg', 'by time', { exifInfo: {} }),
+    asset('t1', 'u-tim', 'T1.jpg', 'tttt'),
+    asset('f1', 'u-familie', 'Café.jpg', 'ffff'),
+    ...Array.from({ length: 1100 }, (_, i) => asset(`x${i}`, 'u-alex', `x${i}.jpg`, 'x', { localDateTime: '2020-01-01T12:00:00.000Z' })),
+  ];
   servers = await startServers({
     logins: { alex: { id: 1, password: 'pw-a' }, inge: { id: 2, password: 'pw-i', otp: '123456' }, sysadmin: { id: 9, password: 'pw-s' } },
     immichUsers: { 'key-alex': 'u-alex', 'key-inge': 'u-inge', 'key-tim': 'u-tim', 'key-familie': 'u-familie' },
-    assets: [
-      asset('a1', 'u-alex', 'A1.jpg', 'aaaa'),
-      asset('a2', 'u-alex', 'other-name.jpg', 'found by checksum'),
-      asset('a3', 'u-alex', 'trash.jpg', 'trash', { isTrashed: true }),
-      asset('i1', 'u-inge', 'I1.jpg', 'iiii'),
-      asset('i2', 'u-inge', 'nosize.jpg', 'by time', { exifInfo: {} }),
-      asset('t1', 'u-tim', 'T1.jpg', 'tttt'),
-      asset('f1', 'u-familie', 'Café.jpg', 'ffff'),
-      ...Array.from({ length: 1100 }, (_, i) => asset(`x${i}`, 'u-alex', `x${i}.jpg`, 'x', { localDateTime: '2020-01-01T12:00:00.000Z' })),
-    ],
+    assets,
     albums: [
       album(1, 'Vakantie', 1, [
         photo(1, 'a1.JPG', 'aaaa', 1),
@@ -216,6 +218,70 @@ test('albums with the same name stay separate', async () => {
   await copy([2, 3], true);
   await copy([2, 3], true);
   assert.equal(servers.immich.albums.size, 2);
+});
+
+test('copies missing photos to the account of their owner and adds them to the album', async () => {
+  await service.checkPerson(ids.inge, '123456'); // so it is known which photos are from Inge
+  const video = Buffer.alloc(3_000_000, 'video');
+  servers.synology.albums[1].items.push(
+    photo(23, 'Zoë "1".jpg', 'from alex', 1),
+    photo(24, 'film.mp4', video, 2),
+    { ...photo(25, 'shared.heic', 'from the shared space', 0), type: 'live' },
+    photo(26, 'same photo.jpg', 'from alex', 1),
+  );
+  const [dry] = await copy([2], false, 'alex', true);
+  assert.deepEqual(dry.missing.map(({ reason }) => reason), [null, null, null, null]);
+  const [declined] = await copy([2], true);
+  assert.equal(declined.missing.length, 4);
+  assert.ok(!servers.immich.writes.includes('POST /assets'));
+
+  const [result] = await copy([2], true, 'alex', true);
+  assert.deepEqual([result.missing.length, result.uploaded, result.uploadedLive, result.added, result.identical], [0, 3, 1, 3, 1]);
+  const added = assets.slice(-3);
+  assert.deepEqual(added.map(({ ownerId, originalFileName }) => [ownerId, originalFileName]), [
+    ['u-alex', 'Zoë "1".jpg'], ['u-inge', 'film.mp4'], ['u-familie', 'shared.heic'],
+  ]);
+  assert.equal(added[1].checksum, asset('', '', '', video).checksum);
+  assert.equal(added[0].localDateTime, '2024-07-01T12:00:00.000Z');
+  const [created] = servers.immich.albums.values();
+  assert.deepEqual([...created.assets].sort(), ['a1', ...added.map(({ id }) => id)].sort());
+  assert.equal(created.users.get('u-inge'), 'editor');
+
+  const [again] = await copy([2], true, 'alex', true);
+  assert.deepEqual([again.missing.length, again.uploaded, again.added], [0, 0, 0]);
+});
+
+test('explains why a missing photo cannot be copied, and still copies the others', async () => {
+  servers.synology.albums[0].items.push(
+    photo(9, 'from tim.jpg', 'tim never logged in to Synology', 3), // his other photo is recognized
+    photo(10, 'notes.txt', 'not a photo', 1),
+    { ...photo(11, 'short.jpg', 'incomplete', 1), filesize: 1000 },
+    { ...photo(12, 'long.jpg', 'longer than expected', 1), filesize: 5 },
+    photo(13, 'good.jpg', 'a good photo', 1),
+  );
+  const [result] = await copy([1], true, 'alex', true);
+  assert.deepEqual(Object.fromEntries(result.missing.map(({ filename, reason }) => [filename, reason])), {
+    'trash.jpg': { code: 'trashed' },
+    'from tim.jpg': { code: 'owner-unknown' },
+    'notes.txt': { code: 'refused', message: 'Unsupported file type notes.txt' },
+    'short.jpg': { code: 'size-differs' },
+    'long.jpg': { code: 'size-differs' },
+  });
+  assert.deepEqual([result.uploaded, result.added], [1, 7]);
+  assert.equal(assets.filter(({ id }) => id.startsWith('new-')).length, 1);
+});
+
+test('can be cancelled while photos are copied', async () => {
+  servers.synology.albums[1].items.push(photo(23, 'one.jpg', 'one', 1), photo(24, 'two.jpg', 'two', 1));
+  await service.fetchAlbums(ids.alex);
+  const outcome = await service.copyAlbums({ personId: ids.alex, albumIds: [2], apply: true, uploadMissing: true },
+    ({ type, done }) => type === 'upload' && done === 1 && service.cancel());
+  assert.equal(outcome.cancelled, true);
+  assert.equal(assets.filter(({ id }) => id.startsWith('new-')).length, 1);
+
+  // The next run finds the photo that was already copied
+  const [result] = await copy([2], true, 'alex', true);
+  assert.deepEqual([result.uploaded, result.added, result.missing.length], [1, 3, 0]);
 });
 
 test('people without photos in the album keep view rights', async () => {

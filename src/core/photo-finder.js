@@ -17,6 +17,7 @@ export class PhotoFinder {
   #onProgress;
   #periods = [];
   #personByOwner = new Map(); // Synology user id => person
+  #guessedOwners = new Set(); // Synology user ids
 
   constructor({ synology, albumOwner, people, sharedSpacePerson, checksums, signal, onProgress }) {
     this.#synology = synology;
@@ -49,21 +50,26 @@ export class PhotoFinder {
     }
   }
 
-  /** Returns the photo ids that were found per person, and a description of the missing photos. */
+  /**
+   * Returns the photo ids that were found per person, and the missing photos as
+   * { item, person, ownerIsCertain, checksum }. Person and checksum are null when unknown.
+   */
   async findAll(album, items) {
     const found = new Map(); // person => Set of photo ids
     const missing = [];
     for (const [index, item] of items.entries()) {
-      const { person, assetId } = await this.#locate(album, item, () => {
+      const { person, assetId, checksum } = await this.#locate(album, item, () => {
         this.#onProgress({ type: 'checksum', albumId: album.id, done: index, total: items.length });
       });
       if (assetId) {
         found.set(person, (found.get(person) ?? new Set()).add(assetId));
       } else {
+        const ownerId = ownerIdOf(item);
         missing.push({
-          filename: item.filename,
-          personId: this.#personByOwner.get(ownerIdOf(item))?.id ?? null,
-          taken: Number(item.time) || null,
+          item,
+          person: this.#personByOwner.get(ownerId) ?? null,
+          ownerIsCertain: this.#personByOwner.has(ownerId) && !this.#guessedOwners.has(ownerId),
+          checksum,
         });
       }
     }
@@ -89,11 +95,12 @@ export class PhotoFinder {
         .sort((a, b) => b.count - a.count);
       if (first.count > (second?.count ?? 0)) {
         this.#personByOwner.set(ownerId, first.person);
+        this.#guessedOwners.add(ownerId);
       }
     }
   }
 
-  /** Tries the ways to recognize a photo from fast to slow. */
+  /** Tries the ways to recognize a photo from fast to slow. Returns { person, assetId } or { checksum }. */
   async #locate(album, item, onDownload) {
     const byIndex = await this.#searchPeople(item, async (immich) => {
       await immich.load(this.#periods, this.#signal);
@@ -106,10 +113,10 @@ export class PhotoFinder {
     if (byName) {
       return byName;
     }
-    const sha1 = await this.#checksum(album, item, onDownload);
-    const byChecksum = sha1
-      && await this.#searchPeople(item, (immich) => immich.findByChecksum(sha1, this.#signal));
-    return byChecksum || {};
+    const checksum = await this.#checksum(album, item, onDownload);
+    const byChecksum = checksum
+      && await this.#searchPeople(item, (immich) => immich.findByChecksum(checksum, this.#signal));
+    return byChecksum || { checksum };
   }
 
   /** Asks the photo's own account first, then the album owner, then everybody else. */

@@ -1,9 +1,10 @@
 import { albumRow } from './album-row.js';
 import { call } from './backend.js';
 import { albums as countAlbums, photos } from './counts.js';
-import { openDialog } from './dialogs.js';
+import { checkbox, openDialog } from './dialogs.js';
 import { h } from './dom.js';
 import { errorText } from './messages.js';
+import { missingReasonText } from './missing-reasons.js';
 import { withOtp } from './otp.js';
 import { progressText, summarizeRun } from './run-texts.js';
 
@@ -200,7 +201,7 @@ export class AlbumsView {
       h('span', { class: 'selection', role: 'status' }, none
         ? 'Kies een of meer albums'
         : `${countAlbums(chosen.length)} gekozen, ${photos(chosen.reduce((sum, { count }) => sum + count, 0))}`),
-      h('button', { disabled: none, onclick: () => this.#start(chosen, false) }, 'Proefronde'),
+      h('button', { disabled: none, onclick: () => this.#start(chosen, { apply: false }) }, 'Proefronde'),
       h('button', { class: 'primary', disabled: none, onclick: () => this.#confirm(chosen) }, 'Overzetten naar Immich'),
     ];
   }
@@ -236,22 +237,30 @@ export class AlbumsView {
 
   async #confirm(chosen) {
     const untested = chosen.filter(({ id }) => !this.#results.has(id) || this.#results.get(id).error).length;
-    const incomplete = chosen.filter(({ id }) => this.#results.get(id)?.missing?.length > 0).length;
-    const confirmed = await openDialog({
+    const missing = chosen.flatMap(({ id }) => this.#results.get(id)?.missing ?? []);
+    const possible = missing.filter(({ reason }) => !reason).length;
+    const answer = await openDialog({
       title: `${countAlbums(chosen.length)} overzetten naar Immich?`,
       content: [
-        h('p', {}, 'Nieuwe albums worden in Immich aangemaakt, bestaande worden aangevuld. Ze worden gedeeld met dezelfde personen. Foto\'s worden niet geüpload, gewijzigd of verwijderd.'),
+        h('p', {}, 'Nieuwe albums worden in Immich aangemaakt, bestaande worden aangevuld. Ze worden gedeeld met dezelfde personen. Foto\'s worden niet gewijzigd of verwijderd.'),
         untested > 0 && h('p', { class: 'warning' }, `Voor ${countAlbums(untested)} is nog geen proefronde gedaan.`),
-        incomplete > 0 && h('p', { class: 'warning' }, `Bij ${countAlbums(incomplete)} ontbreken nog foto's in Immich. Die kun je later aanvullen.`),
+        missing.length > possible && h('p', { class: 'warning' },
+          `Niet gevonden in Immich en niet uit Synology te kopiëren: ${photos(missing.length - possible)}. De reden staat in de details.`),
+        (possible > 0 || untested > 0) && checkbox(
+          `Ontbrekende foto's uit Synology kopiëren naar Immich${possible > 0 ? ` (${photos(possible)}${untested > 0 ? ' of meer' : ''})` : ''}`,
+          'uploadMissing', false),
+        (possible > 0 || untested > 0) && h('p', { class: 'explanation' },
+          'Elke foto komt in de bibliotheek van de persoon van wie de foto is, en in het album.'),
       ].filter(Boolean),
       submit: 'Overzetten',
+      onSubmit: ({ uploadMissing }) => ({ uploadMissing: uploadMissing === 'on' }),
     });
-    if (confirmed) {
-      await this.#start(chosen, true);
+    if (answer) {
+      await this.#start(chosen, { apply: true, ...answer });
     }
   }
 
-  async #start(chosen, apply) {
+  async #start(chosen, { apply, uploadMissing = false }) {
     this.#run = { apply, total: chosen.length, done: 0, text: 'Verbinding maken', stopping: false };
     this.#error = null;
     this.#summary = null;
@@ -262,7 +271,7 @@ export class AlbumsView {
 
     try {
       const outcome = await withOtp(this.#person.name, (otp) =>
-        call('copyAlbums', { personId: this.#person.id, albumIds: ids, apply, otp }));
+        call('copyAlbums', { personId: this.#person.id, albumIds: ids, apply, uploadMissing, otp }));
       if (outcome) {
         outcome.results.forEach((result) => this.#store(result));
         const results = ids.map((id) => this.#results.get(id)).filter(Boolean);
@@ -282,19 +291,20 @@ export class AlbumsView {
     await call('cancel');
   }
 
-  /** Rows for a spreadsheet: album, file, person and capture time. */
+  /** Rows for a spreadsheet: album, file, person, capture time and why it was not copied. */
   #missingRows() {
     return (this.#albums ?? []).flatMap((album) => (this.#results.get(album.id)?.missing ?? []).map((item) => [
       album.name,
       item.filename,
       item.personId ? this.#app.person(item.personId).name : '',
       item.taken ? new Date(item.taken * 1000).toISOString().slice(0, 19).replace('T', ' ') : '',
+      item.reason ? missingReasonText(item.reason) : '',
     ]));
   }
 
   async #saveMissing(rows) {
     try {
-      await call('saveCsv', `ontbrekende-fotos-${this.#person.name}.csv`, [['Album', 'Bestand', 'Van', 'Gemaakt'], ...rows]);
+      await call('saveCsv', `ontbrekende-fotos-${this.#person.name}.csv`, [['Album', 'Bestand', 'Van', 'Gemaakt', 'Reden'], ...rows]);
     } catch (error) {
       this.#error = error.message;
       this.#renderNotice();

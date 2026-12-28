@@ -1,31 +1,44 @@
 const EDITOR_ROLES = ['upload', 'manage', 'management']; // in Synology
 
+/** What the interface needs to know about a missing photo. */
+const describeMissing = ({ item, person, reason }) => ({
+  filename: item.filename,
+  personId: person?.id ?? null,
+  taken: Number(item.time) || null,
+  reason,
+});
+
 /**
  * Compares one Synology album with its Immich album and, when apply is true,
- * creates or completes the Immich album. See Migration for the other options.
+ * creates or completes the Immich album. Photos that are missing in Immich are
+ * only uploaded when uploadMissing is true. See Migration for the other options.
  */
 export class AlbumCopier {
   #albumMakerId;
   #owner;
   #people;
   #photoFinder;
+  #photoUploader;
   #links;
   #apply;
+  #uploadMissing;
   #signal;
 
-  constructor({ albumMakerId, owner, people, photoFinder, links, apply, signal }) {
+  constructor({ albumMakerId, owner, people, photoFinder, photoUploader, links, apply, uploadMissing, signal }) {
     this.#albumMakerId = albumMakerId;
     this.#owner = owner;
     this.#people = people;
     this.#photoFinder = photoFinder;
+    this.#photoUploader = photoUploader;
     this.#links = links;
     this.#apply = apply;
+    this.#uploadMissing = uploadMissing;
     this.#signal = signal;
   }
 
   /** @param uniqueName whether this is the only Synology album of the owner with this name */
   async copy(album, items, uniqueName) {
-    const { found, missing } = await this.#photoFinder.findAll(album, items);
+    const { found, missing, uploaded } = await this.#collectPhotos(album, items);
     const { members, unknown } = this.#members(album, [...found.keys()]);
     const existing = await this.#existingAlbum(album, uniqueName);
     const linked = new Set([...found.values()].flatMap((ids) => [...ids]));
@@ -34,7 +47,9 @@ export class AlbumCopier {
     const result = {
       total: items.length,
       found: [...found].map(([person, ids]) => ({ personId: person.id, count: ids.size })),
-      missing,
+      missing: missing.map(describeMissing),
+      uploaded: uploaded.filter(({ isNew }) => isNew).length,
+      uploadedLive: uploaded.filter(({ isNew, item }) => isNew && item.type === 'live').length,
       identical: items.length - missing.length - linked.size, // the same photo twice in one album
       members: members.map(({ person, role }) => ({ personId: person.id, role })),
       unknownMembers: unknown,
@@ -55,6 +70,20 @@ export class AlbumCopier {
     const counts = await this.#addPhotos(albumId, found);
     const after = await this.#owner.immich.albumAssetIds(albumId, this.#signal);
     return { ...result, ...counts, synced: true, immichCount: after.size, toAdd: linked.difference(after).size };
+  }
+
+  /** Finds the photos in Immich and, when that is wanted, uploads the ones that are missing. */
+  async #collectPhotos(album, items) {
+    const { found, missing: notFound } = await this.#photoFinder.findAll(album, items);
+    const missing = await this.#photoUploader.addReasons(notFound);
+    if (!this.#apply || !this.#uploadMissing) {
+      return { found, missing, uploaded: [] };
+    }
+    const result = await this.#photoUploader.upload(album, missing);
+    for (const { person, assetId } of result.uploaded) {
+      found.set(person, (found.get(person) ?? new Set()).add(assetId));
+    }
+    return { found, ...result };
   }
 
   /** Everybody who contributed becomes editor, others keep their Synology rights. */

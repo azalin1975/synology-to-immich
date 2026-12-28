@@ -1,10 +1,12 @@
 import { AlbumCopier } from './album-copier.js';
 import { AppError } from './app-error.js';
 import { PhotoFinder } from './photo-finder.js';
+import { PhotoUploader } from './photo-uploader.js';
 
 /**
- * Copies albums of one person to Immich. Only links photos that are already
- * in Immich: photos are never uploaded, changed or deleted.
+ * Copies albums of one person to Immich. Links photos that are already in Immich
+ * and, when uploadMissing is true, uploads the others to the account of the person
+ * they belong to. Photos are never changed or deleted.
  *
  * People are Immich accounts: { id, name, synologyUsers, immich }. Usually one
  * Synology user belongs to an account, but others may be linked to it as well.
@@ -21,7 +23,7 @@ export class Migration {
   #photoFinder;
   #albumCopier;
 
-  constructor({ synology, albumMakerId, people, sharedSpacePerson, links, checksums = new Map(), apply, signal, onProgress = () => {} }) {
+  constructor({ synology, albumMakerId, people, sharedSpacePerson, links, checksums = new Map(), apply, uploadMissing = false, signal, onProgress = () => {} }) {
     this.#synology = synology;
     this.#people = people;
     this.#apply = apply;
@@ -33,7 +35,15 @@ export class Migration {
       synology, albumOwner: owner, people, sharedSpacePerson, checksums, signal, onProgress,
     });
     this.#albumCopier = new AlbumCopier({
-      albumMakerId, owner, people, photoFinder: this.#photoFinder, links, apply, signal,
+      albumMakerId,
+      owner,
+      people,
+      photoFinder: this.#photoFinder,
+      photoUploader: new PhotoUploader({ synology, signal, onProgress }),
+      links,
+      apply,
+      uploadMissing,
+      signal,
     });
   }
 
