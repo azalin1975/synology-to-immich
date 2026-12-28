@@ -20,6 +20,12 @@ const MESSAGES = {
   'synology-blocked': () => 'Synology blokkeert deze computer. Haal hem in DSM van de blokkeerlijst bij Beveiliging.',
   'synology-session': () => 'De Synology-sessie is verlopen. Probeer het opnieuw.',
   'synology-api': ({ api, code }) => `Synology gaf fout ${code} bij ${api}.`,
+  'folder-not-home': ({ folder }) =>
+    `"${folder}" kan niet. Kies een map die begint met /home/, zodat zeker is van wie de foto's zijn.`,
+  'folder-not-found': ({ folder }) =>
+    `De map ${folder} bestaat niet. Zoek in File Station onder "home" waar Moments staat, bijvoorbeeld /home/Drive/Moments. Let op hoofdletters.`,
+  'folder-no-access': ({ folder }) =>
+    `Synology geeft geen toegang tot de map ${folder}. Controleer in DSM of deze gebruiker File Station mag gebruiken.`,
   'otp-required': () => 'Synology vraagt een verificatiecode.',
   'otp-invalid': () => 'De verificatiecode klopt niet. Probeer het opnieuw met een nieuwe code.',
   connection: ({ host, reason }) => `Geen verbinding met ${host} (${reason}). Controleer het adres en of de server aanstaat.`,

@@ -1,4 +1,5 @@
 import { AppError } from '../core/app-error.js';
+import { homeFolder } from '../core/home-folder.js';
 import { Immich } from '../core/immich.js';
 import { Migration } from '../core/migration.js';
 import { PhotoUploader } from '../core/photo-uploader.js';
@@ -91,10 +92,11 @@ export class Service {
   }
 
   /**
-   * Uploads the Personal Space of a person. Dry run unless apply is true.
+   * Uploads the Personal Space of a person, or only a folder in their home folder. Dry run unless apply is true.
    * The result is null when it was cancelled before the photos were compared.
    */
-  async uploadSpace({ personId, apply, limit, otp }, onProgress) {
+  async uploadSpace({ personId, folder, apply, limit, otp }, onProgress) {
+    const path = folder === undefined ? null : homeFolder(folder);
     const account = this.#immichAccountOf(personId);
     let uploader = null;
     const cancelled = await this.#runCancellable((http, signal) =>
@@ -102,6 +104,7 @@ export class Service {
         uploader = new SpaceUploader({
           synology,
           account: { name: account.name, immich: this.#immich(account, http) },
+          folder: path,
           photoUploader: new PhotoUploader({ synology, signal, onProgress }),
           apply: apply === true,
           limit,

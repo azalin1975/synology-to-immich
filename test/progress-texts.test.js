@@ -14,6 +14,7 @@ test('shows no percentage when the progress is unknown', () => {
   assert.equal(progressFraction({ step: 'connecting', done: 0, total: null }), null);
   assert.equal(progressFraction({ step: 'loading', done: 0, total: 1 }), null);
   assert.equal(progressText({ step: 'reading', done: 0, total: null }), 'Lezen uit Synology');
+  assert.equal(progressText({ step: 'reading', found: 1200 }), 'Lezen uit Synology: 1.200 bestanden gevonden');
 });
 
 test('never exceeds the total', () => {

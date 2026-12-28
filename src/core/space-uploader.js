@@ -1,6 +1,9 @@
+import { extname } from 'node:path';
+
 /**
  * Uploads all photos in the Personal Space of one Synology user to one Immich
- * account, whether they are in an album or not. Photos that are already there are
+ * account, whether they are in an album or not. Or, when a folder is given, all
+ * photos in that folder, which Synology Photos does not have to know. Photos that are already there are
  * skipped, so running it again only adds what is missing. Nothing is uploaded
  * unless apply is true.
  *
@@ -12,6 +15,7 @@ export class SpaceUploader {
   result = null;
   #synology;
   #account;
+  #folder;
   #photoUploader;
   #apply;
   #limit;
@@ -20,11 +24,13 @@ export class SpaceUploader {
 
   /**
    * @param account { name, immich } of the person the Synology user belongs to
+   * @param folder path in the home folder of the Synology user, or null for the Personal Space
    * @param limit largest number of photos to upload, to try it with a few first
    */
-  constructor({ synology, account, photoUploader, apply, limit = Infinity, signal, onProgress = () => {} }) {
+  constructor({ synology, account, folder = null, photoUploader, apply, limit = Infinity, signal, onProgress = () => {} }) {
     this.#synology = synology;
     this.#account = account;
+    this.#folder = folder;
     this.#photoUploader = photoUploader;
     this.#apply = apply;
     this.#limit = limit;
@@ -36,24 +42,39 @@ export class SpaceUploader {
     this.#onProgress({ type: 'progress', step: 'connecting' });
     await this.#account.immich.connect(this.#signal);
     this.#onProgress({ type: 'progress', step: 'reading' });
-    const items = await this.#synology.spaceItems(this.#signal);
+    const { items, ignored } = await this.#readItems();
     this.#onProgress({ type: 'progress', step: 'loading' });
     await this.#account.immich.loadAll(this.#signal);
 
-    const missing = this.#compare(items);
+    const missing = this.#compare(items, ignored);
     if (this.#apply) {
       await this.#upload(missing.slice(0, this.#limit));
     }
     return this.result;
   }
 
+  /** Returns the photos in { items }, and in { ignored } the number of files that are something else. */
+  async #readItems() {
+    if (!this.#folder) {
+      return { items: await this.#synology.spaceItems(this.#signal), ignored: 0 };
+    }
+    const files = await this.#synology.folderItems(this.#folder, {
+      signal: this.#signal,
+      onFound: (found) => this.#onProgress({ type: 'progress', step: 'reading', found }),
+    });
+    const extensions = await this.#account.immich.supportedExtensions(this.#signal);
+    const items = files.filter(({ filename }) => extensions.has(extname(filename).toLowerCase()));
+    return { items, ignored: files.length - items.length };
+  }
+
   /** Starts the result, and returns the photos that can be uploaded. */
-  #compare(items) {
+  #compare(items, ignored) {
     const notFound = items.filter((item) => !this.#account.immich.findOnSameDay(item));
     const { own = [], other = [] } = Object.groupBy(notFound, (item) => (this.#isOwn(item) ? 'own' : 'other'));
     this.result = {
       applied: this.#apply,
       total: items.length,
+      ignored,
       present: items.length - notFound.length,
       uploaded: 0,
       uploadedLive: 0,

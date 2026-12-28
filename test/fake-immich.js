@@ -32,6 +32,8 @@ export class FakeImmich {
     switch (resource) {
       case 'users':
         return [200, { id: user, name: user, email: `${user}@example.com` }];
+      case 'server':
+        return [200, { image: ['.jpg', '.heic'], video: ['.mp4'], sidecar: ['.xmp'] }];
       case 'search':
         return this.#search(body);
       case 'assets':

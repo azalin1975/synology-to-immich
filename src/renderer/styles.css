@@ -120,13 +120,15 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
   background: var(--raised);
 }
 
-/* Person: albums or the whole Personal Space */
+/* Person: albums, the whole Personal Space or Moments */
 
 .tabs { display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--line); }
 .tabs button { padding: 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--soft); }
 .tabs button[aria-current] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
 
 .space { flex: 1; min-height: 0; display: grid; gap: 14px; align-content: start; max-width: 80ch; padding: 0 28px 28px; overflow-y: auto; }
+.space-result { display: grid; gap: 14px; }
+.folder { max-width: 420px; }
 .space .missing { max-height: none; }
 .counts { justify-self: start; font-variant-numeric: tabular-nums; }
 .counts dd { text-align: right; }

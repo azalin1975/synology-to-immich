@@ -25,6 +25,12 @@ export class Immich {
     this.id = this.profile.id;
   }
 
+  /** Extensions of the photos and videos that this server accepts, such as '.jpg'. */
+  async supportedExtensions(signal) {
+    const { image, video } = await this.#request('GET', '/server/media-types', { signal });
+    return new Set([...image, ...video]);
+  }
+
   ownedAlbums(signal) {
     return this.#request('GET', '/albums?isOwned=true', { signal });
   }
