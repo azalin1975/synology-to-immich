@@ -30,7 +30,7 @@ export class SettingsView {
             h('h2', {}, 'Personen'),
             h('button', { onclick: () => this.#edit() }, 'Persoon toevoegen')),
           h('p', { class: 'explanation' },
-            'Voeg iedereen toe die foto\'s in gedeelde albums heeft. Een Synology-account is alleen nodig voor wie zelf albums heeft gemaakt.'),
+            'Voeg iedereen toe die foto\'s in gedeelde albums heeft. Een Synology-account is nodig voor wie zelf albums heeft gemaakt, en voor wie ontbrekende foto\'s uit Synology gekopieerd moeten worden.'),
           people.length > 0 && h('ul', { class: 'people' }, people.map((person) => this.#person(person)))),
         people.length > 0 && this.#sharedSpace(settings, people)),
     ];

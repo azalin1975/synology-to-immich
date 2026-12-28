@@ -76,7 +76,7 @@ export class Service {
     };
   }
 
-  /** Dry run unless apply is true. Progress is reported while it runs. */
+  /** Dry run unless apply is true. Missing photos are only uploaded when uploadMissing is true as well. Progress is reported while it runs. */
   async copyAlbums(request, onProgress) {
     this.#requireIdle();
     const run = new AbortController();
@@ -106,7 +106,7 @@ export class Service {
   }
 
   /** Fills results while it runs, so they are also available after cancelling. */
-  async #migrate({ personId, albumIds, apply, otp }, { http, signal, results, onProgress }) {
+  async #migrate({ personId, albumIds, apply, uploadMissing, otp }, { http, signal, results, onProgress }) {
     const account = this.#settings.immichPerson(personId);
     if (!account.immichApiKey) {
       throw new AppError('no-api-key', { name: account.name });
@@ -125,6 +125,7 @@ export class Service {
         links: this.#links,
         checksums: this.#checksums,
         apply: apply === true,
+        uploadMissing: uploadMissing === true,
         signal,
         onProgress: (event) => {
           if (event.type === 'album-result') {

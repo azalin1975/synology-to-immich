@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { createHash } from 'node:crypto';
+import { pipeline } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AppError } from './app-error.js';
 
@@ -23,7 +24,10 @@ export class HttpClient {
     this.#retryDelay = retryDelay;
   }
 
-  /** Set retry to false for requests that must not be repeated, such as creating something. */
+  /**
+   * Set retry to false for requests that must not be repeated, such as creating something.
+   * @param body text, or for a large body a function that returns its chunks
+   */
   async json(method, url, { headers = {}, body, signal, retry = true } = {}) {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -39,20 +43,29 @@ export class HttpClient {
     }
   }
 
-  /** Streams a file through SHA-1 without storing it. Returns null when the answer is not a file. */
-  async sha1(url, { signal } = {}) {
+  /** Returns the chunks of a file, or null when the answer is not a file. */
+  async download(url, { signal } = {}) {
     const response = await this.#open('GET', url, { signal });
     // Synology reports errors as JSON with HTTP status 200
     if (response.statusCode !== 200 || /json|html|text/i.test(response.headers['content-type'] ?? '')) {
       response.resume();
       return null;
     }
+    return this.#read(response, url, signal);
+  }
+
+  /** Streams a file through SHA-1 without storing it. Returns null when the answer is not a file. */
+  async sha1(url, { signal } = {}) {
+    const file = await this.download(url, { signal });
+    if (!file) {
+      return null;
+    }
     const hash = createHash('sha1');
     let size = 0;
-    await this.#read(response, url, signal, (chunk) => {
+    for await (const chunk of file) {
       hash.update(chunk);
       size += chunk.length;
-    });
+    }
     return size > 0 ? hash.digest('hex') : null;
   }
 
@@ -62,8 +75,7 @@ export class HttpClient {
 
   async #jsonOnce(method, url, options) {
     const response = await this.#open(method, url, options);
-    const chunks = [];
-    await this.#read(response, url, options.signal, (chunk) => chunks.push(chunk));
+    const chunks = await Array.fromAsync(this.#read(response, url, options.signal));
     return this.#parse(Buffer.concat(chunks).toString('utf8'), response, new URL(url).host);
   }
 
@@ -89,16 +101,19 @@ export class HttpClient {
     return new Promise((resolve, reject) => {
       const request = client.request(target, { method, headers, signal, agent: this.#agent[target.protocol] }, resolve);
       request.setTimeout(IDLE_TIMEOUT, () => request.destroy(new Error('timeout')));
-      request.on('error', (error) => reject(this.#translate(error, target, signal)));
-      request.end(body);
+      const fail = (error) => reject(this.#translate(error, target, signal));
+      request.on('error', fail);
+      if (typeof body === 'function') {
+        pipeline(body(), request, (error) => error && fail(error));
+      } else {
+        request.end(body);
+      }
     });
   }
 
-  async #read(response, url, signal, onChunk) {
+  async *#read(response, url, signal) {
     try {
-      for await (const chunk of response) {
-        onChunk(chunk);
-      }
+      yield* response;
     } catch (error) {
       throw this.#translate(error, new URL(url), signal);
     }
@@ -107,6 +122,9 @@ export class HttpClient {
   #translate(error, target, signal) {
     if (signal?.aborted) {
       return new AppError('cancelled');
+    }
+    if (error instanceof AppError) {
+      return error; // from a body that could not be read
     }
     const certificateError = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(error.code ?? '');
     return new AppError(certificateError ? 'certificate' : 'connection', {

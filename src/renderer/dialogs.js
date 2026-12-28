@@ -46,3 +46,7 @@ export function openDialog({ title, content = [], submit, cancel = 'Annuleren', 
 export function field(label, attributes, hint) {
   return h('label', { class: 'field' }, h('span', {}, label), h('input', attributes), hint && h('small', {}, hint));
 }
+
+export function checkbox(label, name, checked) {
+  return h('label', { class: 'checkbox' }, h('input', { type: 'checkbox', name, checked: Boolean(checked) }), label);
+}

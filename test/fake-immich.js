@@ -1,3 +1,5 @@
+import { asset } from './test-data.js';
+
 const publicAlbum = ({ id, albumName, assets, users }) => ({
   id, albumName, assetCount: assets.size,
   albumUsers: [...users].map(([userId, role]) => ({ role, user: { id: userId } })),
@@ -17,7 +19,7 @@ export class FakeImmich {
     this.#assets = assets;
   }
 
-  /** Returns [status, JSON answer]. */
+  /** Returns [status, JSON answer], or a promise of it for an upload. */
   handle(method, path, apiKey, body) {
     const user = this.#users[apiKey];
     if (!user) {
@@ -33,7 +35,7 @@ export class FakeImmich {
       case 'search':
         return this.#search(body);
       case 'assets':
-        return this.#checkChecksums(user, body);
+        return id === 'bulk-upload-check' ? this.#checkChecksums(user, body) : this.#upload(user, body);
       default:
         if (id) {
           return this.#useAlbum(method, user, id, part, memberId, body);
@@ -62,6 +64,21 @@ export class FakeImmich {
       const match = this.#assets.find((asset) => asset.ownerId === user && asset.checksum === checksum);
       return match ? { id, action: 'reject', assetId: match.id, isTrashed: match.isTrashed } : { id, action: 'accept' };
     }) }];
+  }
+
+  async #upload(user, form) {
+    const filename = form.get('filename');
+    if (!/\.(jpe?g|heic|mp4)$/i.test(filename)) {
+      return [400, { message: `Unsupported file type ${filename}` }];
+    }
+    const content = Buffer.from(await form.get('assetData').arrayBuffer());
+    const added = asset(`new-${this.#assets.length}`, user, filename, content, { localDateTime: form.get('fileCreatedAt') });
+    const duplicate = this.#assets.find(({ ownerId, checksum }) => ownerId === user && checksum === added.checksum);
+    if (duplicate) {
+      return [200, { id: duplicate.id, status: 'duplicate' }];
+    }
+    this.#assets.push(added);
+    return [201, { id: added.id, status: 'created' }];
   }
 
   #ownedAlbums(user) {

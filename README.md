@@ -2,7 +2,7 @@
 
 Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people.
 
-The app only links photos that are **already in Immich**. It never uploads, changes or deletes photos, and it only reads from Synology.
+The app links photos that are already in Immich. Photos that are missing there are copied from Synology only when you ask for it. The app never changes or deletes photos, and it only reads from Synology.
 
 ## How it works
 
@@ -11,7 +11,7 @@ The app only links photos that are **already in Immich**. It never uploads, chan
    - An Immich API key is needed for everybody with an Immich account. Someone without one, such as an administrator, can use the account of someone else.
 2. Choose a person and fetch the albums that person created.
 3. Do a *Proefronde* (dry run). This changes nothing and shows whose photos were found and which ones are missing.
-4. Choose *Overzetten naar Immich* to create the albums.
+4. Choose *Overzetten naar Immich* to create the albums. Tick *Ontbrekende foto's uit Synology kopiëren naar Immich* to add missing photos as well.
 
 The list shows how many photos both albums contain. The details of a dry run explain the difference.
 
@@ -20,6 +20,18 @@ An album can be synchronized again at any time: existing albums are completed in
 Only photos from the periods of the chosen albums are read from Immich, so a small album is fast in a large library.
 
 Photos are recognized by name and size, then by name and capture time, and otherwise by the SHA-1 checksum of the original file.
+
+### Missing photos
+
+A missing photo is copied to the Immich library of the person it belongs to, and then added to the album. Photos from the Shared Space go to the person chosen under *Instellingen*. The API key needs the `asset.upload` permission.
+
+A photo is not copied, and the details of the album say why, when:
+
+- it is not certain whose photo it is. The app only knows this for sure after that person has logged in to Synology once, with *Controleren* under *Instellingen*;
+- it is in the trash of Immich;
+- Synology does not return the complete original file, or Immich refuses it.
+
+Of a Live Photo only the photo is copied, not the video.
 
 Not copied: public links, comments and the conditions of conditional albums (their current photos are copied).
 

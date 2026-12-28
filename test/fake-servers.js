@@ -2,17 +2,37 @@ import http from 'node:http';
 import { FakeImmich } from './fake-immich.js';
 import { FakeSynology } from './fake-synology.js';
 
+/** The answer to a request, as [status, JSON or Buffer]. */
+async function answerTo(request, { synology, immich }) {
+  const url = new URL(request.url, 'http://localhost');
+  const content = Buffer.concat(await request.toArray());
+  if (!url.pathname.startsWith('/api')) {
+    const form = Object.fromEntries(new URLSearchParams(content.toString()));
+    return [200, synology.handle(url.pathname, Object.fromEntries(url.searchParams), form)];
+  }
+  const type = request.headers['content-type'] ?? '';
+  const body = type.startsWith('multipart/')
+    ? await new Response(content, { headers: { 'Content-Type': type } }).formData()
+    : content.length > 0 && JSON.parse(content.toString());
+  return immich.handle(request.method, url.pathname.slice(4), request.headers['x-api-key'], body);
+}
+
 /** Starts one server that behaves like both Synology Photos and Immich. */
 export async function startServers({ logins, albums, assets, immichUsers }) {
   const synology = new FakeSynology({ logins, albums });
   const immich = new FakeImmich({ users: immichUsers, assets });
 
   const server = http.createServer(async (request, response) => {
-    const url = new URL(request.url, 'http://localhost');
-    const text = Buffer.concat(await request.toArray()).toString();
-    const [status, answer] = url.pathname.startsWith('/api')
-      ? immich.handle(request.method, url.pathname.slice(4), request.headers['x-api-key'], text && JSON.parse(text))
-      : [200, synology.handle(url.pathname, Object.fromEntries(url.searchParams), Object.fromEntries(new URLSearchParams(text)))];
+    let status;
+    let answer;
+    try {
+      [status, answer] = await answerTo(request, { synology, immich });
+    } catch (error) {
+      if (request.complete) {
+        throw error;
+      }
+      return; // the app stopped halfway, like after an incomplete download
+    }
     const binary = Buffer.isBuffer(answer);
     response.writeHead(status, { 'Content-Type': binary ? 'image/jpeg' : 'application/json' });
     response.end(binary ? answer : answer && JSON.stringify(answer));

@@ -77,6 +77,18 @@ export class Synology {
 
   /** SHA-1 of the original file, or null when it cannot be downloaded. */
   async checksum(item, albumId, signal) {
+    const [byUnit, byItem] = this.#downloadUrls(item, albumId);
+    return await this.#http.sha1(byUnit, { signal }) ?? await this.#http.sha1(byItem, { signal });
+  }
+
+  /** Chunks of the original file, or null when it cannot be downloaded. */
+  async download(item, albumId, signal) {
+    const [byUnit, byItem] = this.#downloadUrls(item, albumId);
+    return await this.#http.download(byUnit, { signal }) ?? await this.#http.download(byItem, { signal });
+  }
+
+  /** Two ways to download the same file, because not every photo supports both. */
+  #downloadUrls(item, albumId) {
     const thumbnail = item.additional?.thumbnail ?? {};
     const query = {
       api: Number(item.owner_user_id) === SHARED_SPACE_OWNER ? 'SYNO.FotoTeam.Download' : 'SYNO.Foto.Download',
@@ -92,9 +104,7 @@ export class Synology {
       cache_key: thumbnail.cache_key ?? `${item.id}_${Math.floor((item.indexed_time ?? 0) / 1000)}`,
     };
     const byItem = { ...query, item_id: JSON.stringify([item.id]) };
-
-    return await this.#http.sha1(this.#entry(byUnit), { signal })
-      ?? await this.#http.sha1(this.#entry(byItem), { signal });
+    return [this.#entry(byUnit), this.#entry(byItem)];
   }
 
   /** Tries without a verification code first, because this device may already be trusted. */

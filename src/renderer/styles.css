@@ -164,6 +164,7 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
 .comparison .reason { color: var(--soft); }
 .missing { max-height: 180px; margin-top: 6px; overflow-y: auto; }
 .missing li { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; overflow-wrap: anywhere; }
+.missing small { display: block; color: var(--soft); }
 .missing span { flex: none; color: var(--soft); }
 
 .actions {
