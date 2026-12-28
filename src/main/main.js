@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,6 +7,9 @@ import { Service } from './service.js';
 import { Settings } from './settings.js';
 
 const PAGE = join(import.meta.dirname, '../renderer/index.html');
+
+const REPOSITORY = 'https://github.com/azalin1975/synology-to-immich';
+const LINKS = { source: REPOSITORY, releases: `${REPOSITORY}/releases` };
 
 let window = null;
 let service = null;
@@ -22,6 +25,13 @@ const handlers = {
   copyAlbums: (request) => service.copyAlbums(request, (event) => window?.webContents.send('progress', event)),
   cancel: () => service.cancel(),
   saveCsv,
+  getAbout: () => ({
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    dataFolder: app.getPath('userData'),
+  }),
+  // Only known links, so the interface can never open something else
+  openLink: (name) => Object.hasOwn(LINKS, name) && shell.openExternal(LINKS[name]),
 };
 
 async function saveCsv(suggestedName, rows) {
