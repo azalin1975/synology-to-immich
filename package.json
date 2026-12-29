@@ -32,7 +32,8 @@
     "productName": "Synology to Immich",
     "files": [
       "src/**/*",
-      "LICENSE"
+      "LICENSE",
+      "THIRD-PARTY-NOTICES.md"
     ],
     "linux": {
       "target": [

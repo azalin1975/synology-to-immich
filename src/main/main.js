@@ -20,6 +20,12 @@ const LINKS = {
   source: REPOSITORY,
   releases: `${REPOSITORY}/releases`,
   license: `${REPOSITORY}/blob/main/LICENSE`,
+  notices: `${REPOSITORY}/blob/main/THIRD-PARTY-NOTICES.md`,
+  synmich: 'https://github.com/t3ksin/synmich',
+  immich: 'https://github.com/immich-app/immich',
+  fileStationGuide: 'https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf',
+  electron: 'https://github.com/electron/electron',
+  instrumentSans: 'https://github.com/Instrument/instrument-sans',
 };
 
 let window = null;

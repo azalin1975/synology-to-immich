@@ -105,6 +105,21 @@ The agreements about the structure of the code are in [AGENTS.md](AGENTS.md).
 
 Settings are in `~/.config/synology-to-immich`. Passwords and API keys are encrypted with the keyring of the operating system. Without a keyring they are only kept until the app closes.
 
+## Sources and credits
+
+Consulted while making this app:
+
+- [synmich](https://github.com/t3ksin/synmich) by Jeffrey Schnyder (MIT). The way this app logs in to Synology, chooses API versions, and reads albums and original photos from Synology Photos is based on it. Synology does not document that API.
+- [Immich](https://github.com/immich-app/immich) by the Immich contributors (AGPL-3.0). Its API specification and source code were read to learn how the server behaves.
+- [File Station API Guide](https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf) by Synology, for reading the folder of Moments.
+
+Included in the package:
+
+- [Electron](https://github.com/electron/electron) by the Electron contributors and GitHub (MIT), which contains Chromium and Node.js.
+- [Instrument Sans](https://github.com/Instrument/instrument-sans) by The Instrument Sans Project Authors (SIL Open Font License 1.1), packaged by [Fontsource](https://github.com/fontsource/font-files).
+
+The license texts and details are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). This app is not affiliated with Synology or Immich.
+
 ## License
 
 Copyright (C) 2026 Alex van Niel. This program is free software under version 3 of the [GNU General Public License](LICENSE). It comes without any warranty.

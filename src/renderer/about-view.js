@@ -1,6 +1,8 @@
 import { call } from './backend.js';
 import { h } from './dom.js';
 
+const link = (name, text) => h('button', { class: 'quiet', onclick: () => call('openLink', name) }, text);
+
 export class AboutView {
   #about;
   #checkForUpdate;
@@ -13,7 +15,6 @@ export class AboutView {
 
   render() {
     const { version, electron, dataFolder } = this.#about;
-    const link = (name, text) => h('button', { class: 'quiet', onclick: () => call('openLink', name) }, text);
     return [
       h('header', { class: 'page-header' }, h('h1', {}, 'Over dit programma')),
       h('div', { class: 'about' },
@@ -26,12 +27,34 @@ export class AboutView {
         h('dl', {},
           h('dt', {}, 'Gemaakt door'), h('dd', {}, 'Alex van Niel'),
           h('dt', {}, 'Instellingen staan in'), h('dd', { class: 'path' }, dataFolder),
-          h('dt', {}, 'Gebouwd met'), h('dd', {}, `Electron ${electron}`),
           h('dt', {}, 'Broncode'), h('dd', {}, link('source', 'github.com/azalin1975/synology-to-immich')),
           h('dt', {}, 'Licentie'), h('dd', {}, link('license', 'GNU GPL versie 3'))),
         h('p', {}, 'Dit is vrije software: je mag het programma gebruiken, aanpassen en verspreiden volgens de voorwaarden van de licentie. Er is geen garantie.'),
         h('div', { class: 'about-links' }, link('releases', 'Versies en wijzigingen')),
+        ...this.#credits(electron),
         h('p', { class: 'explanation' }, 'Dit programma hoort niet bij Synology of Immich.')),
+    ];
+  }
+
+  /** The sources and licenses are explained in THIRD-PARTY-NOTICES.md. Keep both the same. */
+  #credits(electron) {
+    return [
+      h('h2', {}, 'Bronnen en credits'),
+      h('p', {}, 'Bij het maken van dit programma zijn deze bronnen geraadpleegd:'),
+      h('dl', {},
+        h('dt', {}, link('synmich', 'synmich')),
+        h('dd', {}, 'Van Jeffrey Schnyder, MIT-licentie. De manier van aanmelden bij Synology en van albums en originele foto\'s ophalen is hierop gebaseerd.'),
+        h('dt', {}, link('immich', 'Immich')),
+        h('dd', {}, 'Van de makers van Immich, AGPL versie 3. De API-beschrijving en de broncode zijn gebruikt om te zien hoe Immich werkt.'),
+        h('dt', {}, link('fileStationGuide', 'File Station API Guide')),
+        h('dd', {}, 'Van Synology. Gebruikt voor het lezen van de map Moments.')),
+      h('p', {}, 'Deze onderdelen worden meegeleverd:'),
+      h('dl', {},
+        h('dt', {}, link('electron', `Electron ${electron}`)),
+        h('dd', {}, 'Van de makers van Electron en GitHub, MIT-licentie. Bevat ook Chromium en Node.js, met eigen licenties.'),
+        h('dt', {}, link('instrumentSans', 'Instrument Sans')),
+        h('dd', {}, 'Lettertype van The Instrument Sans Project Authors, SIL Open Font License 1.1.')),
+      h('div', { class: 'about-links' }, link('notices', 'Volledige vermelding en licenties')),
     ];
   }
 
