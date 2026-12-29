@@ -414,3 +414,88 @@ test('keeps a password that was not filled in again, unless the username changes
   await service.savePerson({ id: ids.alex, name: 'Alex', synologyUsername: 'other' });
   assert.equal(service.getSettings().people[0].hasSynologyPassword, false);
 });
+
+/** The app on another computer, that has no settings yet. */
+async function openOtherComputer() {
+  const load = async (name, Class, ...args) => Class.load(join(folder, 'other', name), ...args);
+  return new Service({ settings: await load('settings.json', Settings, vault), links: await load('links.json', AlbumLinks) });
+}
+
+test('another computer continues with the exported settings and completes the same album', async () => {
+  await copy([1], true);
+  servers.immich.albums.get('album-1').albumName = 'Renamed in Immich';
+  const file = JSON.parse(JSON.stringify(await service.exportSettings('correct horse')));
+  const exported = service.getSettings();
+  await service.close();
+
+  service = await openOtherComputer();
+  assert.deepEqual(await service.importSettings(file, 'correct horse'), exported);
+  await copy([1], true);
+  assert.equal(servers.immich.albums.size, 1);
+
+  service = await openOtherComputer(); // everything was saved
+  assert.deepEqual(service.getSettings(), exported);
+});
+
+test('exports secrets only encrypted, and never the device id', async () => {
+  await service.fetchAlbums(ids.inge, '123456'); // Synology trusts this computer from now on
+  const plain = JSON.stringify(await service.exportSettings());
+  const encrypted = JSON.stringify(await service.exportSettings('correct horse'));
+  assert.match(plain, /"synologyUsername":"alex"/);
+  for (const secret of ['pw-a', 'key-alex', 'synologyDeviceId']) {
+    assert.ok(!plain.includes(secret), secret);
+  }
+  for (const text of ['pw-a', 'key-alex', 'alex', servers.url]) {
+    assert.ok(!encrypted.includes(text), text);
+  }
+  const other = await openOtherComputer();
+  await other.importSettings(JSON.parse(encrypted), 'correct horse');
+  await assert.rejects(other.fetchAlbums(ids.inge), { code: 'otp-required' });
+  await other.close();
+});
+
+test('imports a file without secrets, which have to be filled in again', async () => {
+  const { people } = await service.importSettings(await service.exportSettings());
+  assert.deepEqual(people.map(({ name }) => name), ['alex', 'inge', 'tim', 'familie']);
+  assert.ok(people.every(({ hasSynologyPassword, hasImmichApiKey }) => !hasSynologyPassword && !hasImmichApiKey));
+  await assert.rejects(service.fetchAlbums(ids.alex), { code: 'no-synology-login' });
+});
+
+test('changes nothing when a file cannot be imported', async () => {
+  const before = service.getSettings();
+  const plain = await service.exportSettings();
+  const encrypted = await service.exportSettings('correct horse');
+  const changed = (change) => {
+    const file = structuredClone(plain);
+    change(file.content);
+    return file;
+  };
+  await assert.rejects(service.importSettings(encrypted, 'wrong'), { code: 'settings-file-password' });
+  await assert.rejects(service.importSettings(encrypted), { code: 'settings-file-password' });
+  await assert.rejects(service.importSettings({ ...plain, version: 2 }), { code: 'settings-file-newer' });
+  for (const file of [null, [], {}, { ...plain, app: 'other' }, { ...plain, content: {} }]) {
+    await assert.rejects(service.importSettings(file), { code: 'settings-file-invalid' });
+  }
+  await assert.rejects(service.importSettings(changed(({ settings }) => {
+    settings.synology.url = 'ftp://nas';
+  })), { code: 'invalid-url' });
+  await assert.rejects(service.importSettings(changed(({ settings }) => {
+    settings.people[1].synologyUsername = 'ALEX';
+  })), { code: 'username-in-use' });
+  await assert.rejects(service.importSettings(changed(({ settings }) => {
+    settings.sharedSpacePersonId = 'unknown';
+  })), { code: 'person-not-found' });
+  assert.deepEqual(service.getSettings(), before);
+});
+
+test('an old export does not replace newer album links', async () => {
+  const links = await AlbumLinks.load(join(folder, 'merge.json'));
+  await links.set('p:1', 'new');
+  await links.merge({
+    'p:1': { albumId: 'old', syncedAt: '2020-01-01T00:00:00.000Z' },
+    'p:2': { albumId: 'other', syncedAt: '2020-01-01T00:00:00.000Z' },
+  });
+  const saved = await AlbumLinks.load(join(folder, 'merge.json'));
+  assert.equal(saved.get('p:1').albumId, 'new');
+  assert.equal(saved.get('p:2').albumId, 'other');
+});

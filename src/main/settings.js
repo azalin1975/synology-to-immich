@@ -77,12 +77,40 @@ export class Settings {
     };
   }
 
-  async saveServers({ synology, immich }) {
-    this.#data.synology = { url: cleanUrl(synology.url), allowSelfSigned: Boolean(synology.allowSelfSigned) };
-    this.#data.immich = {
-      url: cleanUrl(immich.url).replace(/\/api$/, ''),
-      allowSelfSigned: Boolean(immich.allowSelfSigned),
+  /**
+   * Everything that another computer needs. The device id is never included,
+   * because it lets somebody skip the verification code of Synology.
+   */
+  exportData({ includeSecrets }) {
+    return {
+      synology: { ...this.synology },
+      immich: { ...this.immich },
+      sharedSpacePersonId: this.sharedSpacePersonId,
+      people: this.people.map(({ synologyPassword, synologyDeviceId, immichApiKey, ...person }) => ({
+        ...person,
+        ...includeSecrets && { synologyPassword, immichApiKey },
+      })),
     };
+  }
+
+  /** Replaces everything by the result of exportData. Changes nothing when that is not valid. */
+  async importData({ synology, immich, sharedSpacePersonId, people }) {
+    const imported = new Settings();
+    imported.#data = { ...cleanServers({ synology, immich }), sharedSpacePersonId: null, people };
+    imported.#data.people = people.map(({ id, synologyUserId, ...input }) => (
+      { id, synologyUserId: synologyUserId ?? null, ...imported.#validatePerson(id, input) }));
+    imported.#data.sharedSpacePersonId = sharedSpacePersonId ? imported.person(sharedSpacePersonId).id : null;
+    for (const person of people) {
+      imported.#secrets.set(person.id, {});
+      imported.#updateSecrets(person, person);
+    }
+    this.#data = imported.#data;
+    this.#secrets = imported.#secrets;
+    await this.#save();
+  }
+
+  async saveServers(servers) {
+    Object.assign(this.#data, cleanServers(servers));
     await this.#save();
   }
 
@@ -195,6 +223,13 @@ export class Settings {
     }
     return result;
   }
+}
+
+function cleanServers({ synology, immich }) {
+  return {
+    synology: { url: cleanUrl(synology.url), allowSelfSigned: Boolean(synology.allowSelfSigned) },
+    immich: { url: cleanUrl(immich.url).replace(/\/api$/, ''), allowSelfSigned: Boolean(immich.allowSelfSigned) },
+  };
 }
 
 function cleanUrl(value) {

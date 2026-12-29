@@ -15,7 +15,7 @@ These agreements were made with the owner of the project. Follow them in every c
 ## Where code belongs
 
 - `src/core` knows nothing about Electron, files on disk or the interface.
-- `src/main` connects the core to Electron, the settings and the disk. Only `main.js`, `ipc-handlers.js`, `save-csv.js` and `vault.js` import Electron, so the rest can be tested without it.
+- `src/main` connects the core to Electron, the settings and the disk. Only `main.js`, `ipc-handlers.js`, `save-csv.js`, `settings-file-dialogs.js` and `vault.js` import Electron, so the rest can be tested without it.
 - `src/renderer` is the interface. It reaches the rest of the app only through `call` in `backend.js`. A new method also has to be added to `handlers` in `main.js` and to `METHODS` in `preload.cjs`.
 - Errors that the user may see are an `AppError` with a code. The Dutch text for that code is in `src/renderer/messages.js`.
 - Code, comments and documentation are in English, the interface is in Dutch.

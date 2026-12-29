@@ -5,6 +5,7 @@ import { Migration } from '../core/migration.js';
 import { PhotoUploader } from '../core/photo-uploader.js';
 import { SpaceUploader } from '../core/space-uploader.js';
 import { createHttpClient } from './create-http-client.js';
+import { createSettingsFile, openSettingsFile } from './settings-file.js';
 import { SynologySessions } from './synology-sessions.js';
 
 /** Everything the interface can ask for, independent of Electron. */
@@ -32,10 +33,26 @@ export class Service {
 
   async saveServers(servers) {
     this.#requireIdle();
-    this.#checksums.clear(); // photo numbers belong to one Synology
     await this.#settings.saveServers(servers);
-    this.#albums.clear();
-    await this.#sessions.closeAll();
+    await this.#forgetEverybody();
+    return this.getSettings();
+  }
+
+  /** The contents of an export file. Passwords and API keys are only included when a password encrypts them. */
+  exportSettings(password) {
+    return createSettingsFile({
+      settings: this.#settings.exportData({ includeSecrets: Boolean(password) }),
+      albumLinks: this.#links.all,
+    }, password);
+  }
+
+  /** Replaces the servers and the people, and adds the albums that were copied before. */
+  async importSettings(file, password) {
+    this.#requireIdle();
+    const { settings, albumLinks } = await openSettingsFile(file, password);
+    await this.#settings.importData(settings);
+    await this.#links.merge(albumLinks);
+    await this.#forgetEverybody();
     return this.getSettings();
   }
 
@@ -254,6 +271,13 @@ export class Service {
     if (this.isRunning) {
       throw new AppError('busy');
     }
+  }
+
+  /** Forgets what was read from the servers. */
+  async #forgetEverybody() {
+    this.#checksums.clear(); // photo numbers belong to one Synology
+    this.#albums.clear();
+    await this.#sessions.closeAll();
   }
 
   async #forgetPerson(id) {
