@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const METHODS = [
   'getSettings', 'saveServers', 'saveSharedSpacePerson', 'savePerson', 'removePerson', 'checkPerson',
+  'exportSettings', 'chooseSettingsFile', 'importSettings',
   'fetchAlbums', 'copyAlbums', 'uploadSpace', 'cancel', 'saveCsv', 'getAbout', 'openLink',
   'checkForUpdate', 'installUpdate', 'cancelUpdate',
 ];

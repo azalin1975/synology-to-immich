@@ -4,6 +4,7 @@ import { h } from './dom.js';
 import { withOtp } from './otp.js';
 import { openPersonDialog } from './person-dialog.js';
 import { personDot } from './person-dot.js';
+import { exportSettings, importSettings } from './settings-file-dialogs.js';
 import { serversForm } from './servers-form.js';
 
 /** Servers, people and the owner of the Shared Space. */
@@ -11,15 +12,21 @@ export class SettingsView {
   #app;
   #checks = new Map(); // person id => { busy, lines }
 
+  #notice = null; // { text, good } about an export or import, shown once
+
   constructor(app) {
     this.#app = app;
   }
 
   render() {
     const { settings, people } = this.#app;
+    const notice = this.#notice;
+    this.#notice = null;
     return [
       h('header', { class: 'page-header' }, h('h1', {}, 'Instellingen')),
       h('div', { class: 'settings' },
+        // At the top, because the page starts there again after it is rendered
+        notice && h('p', { class: `notice ${notice.good ? 'good' : 'error'}`, role: 'status' }, notice.text),
         !settings.secretsAreStored && h('p', { class: 'notice warning' },
           'Er is geen sleutelbos gevonden op deze computer. Wachtwoorden en API-sleutels worden alleen onthouden tot je de app sluit.'),
         h('section', {},
@@ -32,7 +39,8 @@ export class SettingsView {
           h('p', { class: 'explanation' },
             'Voeg iedereen toe die foto\'s in gedeelde albums heeft. Een Synology-account is nodig voor wie zelf albums heeft gemaakt, en voor wie ontbrekende foto\'s uit Synology gekopieerd moeten worden.'),
           people.length > 0 && h('ul', { class: 'people' }, people.map((person) => this.#person(person)))),
-        people.length > 0 && this.#sharedSpace(settings, people)),
+        people.length > 0 && this.#sharedSpace(settings, people),
+        this.#exportAndImport()),
     ];
   }
 
@@ -72,6 +80,37 @@ export class SettingsView {
       h('h2', {}, 'Gedeelde ruimte'),
       h('label', { class: 'field' },
         h('span', {}, 'Foto\'s uit de gedeelde ruimte van Synology staan in Immich bij'), select));
+  }
+
+  #exportAndImport() {
+    return h('section', {},
+      h('h2', {}, 'Exporteren en importeren'),
+      h('p', { class: 'explanation' },
+        'Bewaar de instellingen in een bestand, als reservekopie of om ze op een andere computer te gebruiken.'),
+      h('div', { class: 'form-buttons' },
+        h('button', { onclick: () => this.#export() }, 'Exporteren'),
+        h('button', { onclick: () => this.#import() }, 'Importeren')));
+  }
+
+  async #export() {
+    if (await exportSettings()) {
+      this.#notice = { good: true, text: 'Instellingen geëxporteerd' };
+      this.#app.renderMain();
+    }
+  }
+
+  async #import() {
+    try {
+      const settings = await importSettings();
+      if (settings) {
+        this.#checks.clear(); // these were about the previous accounts
+        this.#notice = { good: true, text: 'Instellingen geïmporteerd' };
+        this.#app.setSettings(settings);
+      }
+    } catch (error) {
+      this.#notice = { good: false, text: error.message };
+      this.#app.renderMain();
+    }
   }
 
   async #edit(person = null) {

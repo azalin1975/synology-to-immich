@@ -105,6 +105,15 @@ The agreements about the structure of the code are in [AGENTS.md](AGENTS.md).
 
 Settings are in `~/.config/synology-to-immich`. Passwords and API keys are encrypted with the keyring of the operating system. Without a keyring they are only kept until the app closes.
 
+### Export and import
+
+*Exporteren* and *Importeren* under *Instellingen* save the settings to a file and read them again, as a backup or for another computer.
+
+- The file contains the servers, the people and which albums were copied before, so the same albums are completed on the other computer.
+- Passwords and API keys are only included when you choose a password for the file. The whole file is then encrypted (AES-256-GCM, with a key that scrypt derives from the password). Without that password it cannot be opened.
+- Importing replaces the servers and all people in the app. What the app remembers about copied albums is completed, not replaced.
+- Accounts with two-step verification need a new code once after importing.
+
 ## Sources and credits
 
 Consulted while making this app:

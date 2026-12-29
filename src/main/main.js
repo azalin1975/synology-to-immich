@@ -9,6 +9,7 @@ import { registerHandlers } from './ipc-handlers.js';
 import { ProgressThrottle } from './progress-throttle.js';
 import { saveCsv } from './save-csv.js';
 import { Service } from './service.js';
+import { chooseSettingsFile, saveSettingsFile } from './settings-file-dialogs.js';
 import { Settings } from './settings.js';
 import { createVault } from './vault.js';
 
@@ -39,6 +40,9 @@ const handlers = {
   saveSharedSpacePerson: (id) => service.saveSharedSpacePerson(id),
   savePerson: (person) => service.savePerson(person),
   removePerson: (id) => service.removePerson(id),
+  exportSettings: async (password) => saveSettingsFile(window, await service.exportSettings(password)),
+  chooseSettingsFile: () => chooseSettingsFile(window),
+  importSettings: (file, password) => service.importSettings(file, password),
   checkPerson: (id, otp) => service.checkPerson(id, otp),
   fetchAlbums: (id, otp) => service.fetchAlbums(id, otp),
   copyAlbums: (request) => service.copyAlbums(request, (event) => progress.report(event)),

@@ -10,6 +10,9 @@ const MESSAGES = {
   'name-required': () => 'Vul een naam in.',
   'username-in-use': ({ username }) => `De Synology-gebruiker "${username}" is al aan iemand anders gekoppeld.`,
   'person-not-found': () => 'Deze persoon bestaat niet meer.',
+  'settings-file-invalid': () => 'Dit is geen bestand met geëxporteerde instellingen van deze app, of het is beschadigd.',
+  'settings-file-newer': () => 'Dit bestand is gemaakt met een nieuwere versie van de app. Werk eerst deze app bij.',
+  'settings-file-password': () => 'Het wachtwoord klopt niet, of het bestand is beschadigd.',
   'same-immich-account': ({ first, second }) =>
     `${first} en ${second} gebruiken een API-sleutel van hetzelfde Immich-account. Maak voor ieder een eigen sleutel.`,
   'invalid-link': ({ name, target }) =>
