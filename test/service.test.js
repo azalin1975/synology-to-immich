@@ -523,3 +523,12 @@ test('a check can be stopped, and then gives no report', async () => {
   const outcome = await service.checkTransfer({ personId: ids.alex }, () => service.cancel());
   assert.deepEqual(outcome, { cancelled: true, report: null });
 });
+
+test('cleans up thumbnails in the Immich account that somebody uses, without logging in to Synology', async () => {
+  const { id } = await service.savePerson({ name: 'sysadmin', synologyUsername: 'sysadmin', immichPersonId: ids.familie });
+  assets.push(asset('thumb', 'u-familie', 'SYNOFILE_THUMB_M.jpg', 'small'), asset('own', 'u-alex', 'SYNOFILE_THUMB_M.jpg', 'small'));
+  const { result } = await service.findThumbnails(id, () => {});
+  assert.deepEqual(result.files.map((file) => file.id), ['thumb']);
+  assert.deepEqual(await service.trashThumbnails(id, ['thumb'], () => {}), { cancelled: false, trashed: 1 });
+  assert.deepEqual(assets.filter(({ isTrashed }) => isTrashed).map((item) => item.id), ['a3', 'thumb']);
+});

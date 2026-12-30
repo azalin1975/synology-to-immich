@@ -1,8 +1,10 @@
+import { AppError } from './app-error.js';
 import { multipartForm } from './multipart.js';
 import { PhotoIndex } from './photo-index.js';
 
 const ADD_CHUNK_SIZE = 500;
 const ARCHIVED = { visibility: 'archive' }; // a search may leave these out unless they are asked for
+const TRASH_CHUNK_SIZE = 500;
 
 /** Immich account of one person, with an index of the photos that were loaded from it. */
 export class Immich {
@@ -178,6 +180,33 @@ export class Immich {
     }, { field: 'assetData', name: filename, size, open });
     const { id, status } = await this.#send('POST', '/assets', { headers, body, signal });
     return { assetId: id, isNew: status === 'created' };
+  }
+
+  /** Photos of this person with this text in their name, without those in the trash. */
+  async ownAssetsByName(originalFileName, signal) {
+    const assets = await Array.fromAsync(this.#search({ originalFileName, withExif: true }, signal));
+    return assets.filter(({ ownerId }) => ownerId === this.id);
+  }
+
+  /** Whether the server keeps removed photos in the trash for a while. */
+  async hasTrash(signal) {
+    return (await this.#request('GET', '/server/features', { signal })).trash === true;
+  }
+
+  /**
+   * Check hasTrash first: without the trash, Immich deletes these photos permanently.
+   * @param onProcessed receives how many of the photos have been moved so far
+   */
+  async moveToTrash(ids, { signal, onProcessed = () => {} } = {}) {
+    for (let i = 0; i < ids.length; i += TRASH_CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + TRASH_CHUNK_SIZE);
+      try {
+        await this.#request('DELETE', '/assets', { body: { ids: chunk, force: false }, signal });
+      } catch (error) {
+        throw error.details?.status === 403 ? new AppError('no-delete-permission') : error;
+      }
+      onProcessed(i + chunk.length);
+    }
   }
 
   async #checkChecksum(checksum, signal) {

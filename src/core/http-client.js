@@ -110,6 +110,10 @@ export class HttpClient {
       if (typeof body === 'function') {
         pipeline(body(), request, (error) => error && fail(error));
       } else {
+        if (body !== undefined) {
+          // Node.js leaves this out for DELETE, and then the server cannot read the body
+          request.setHeader('Content-Length', Buffer.byteLength(body));
+        }
         request.end(body);
       }
     });

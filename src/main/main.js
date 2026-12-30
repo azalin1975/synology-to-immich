@@ -49,6 +49,9 @@ const handlers = {
   copyAlbums: (request) => service.copyAlbums(request, (event) => progress.report(event)),
   uploadSpace: (request) => service.uploadSpace(request, (event) => progress.report(event)),
   checkTransfer: (request) => service.checkTransfer(request, (event) => progress.report(event)),
+  findThumbnails: (personId) => service.findThumbnails(personId, (event) => progress.report(event)),
+  trashThumbnails: (personId, assetIds) =>
+    service.trashThumbnails(personId, assetIds, (event) => progress.report(event)),
   cancel: () => service.cancel(),
   saveCsv: (suggestedName, rows) => saveCsv(window, suggestedName, rows),
   getAbout: () => ({

@@ -48,7 +48,8 @@ function immichFields(person, people) {
     field('API-sleutel', { name: 'immichApiKey', type: 'password', autocomplete: 'off',
       placeholder: person?.hasImmichApiKey ? FILLED_IN : null },
     'Maak deze in Immich aan bij Accountinstellingen, ingelogd als deze persoon.'),
-    h('details', {}, h('summary', {}, 'Benodigde rechten'), h('p', {}, API_PERMISSIONS.join(', '))));
+    h('details', {}, h('summary', {}, 'Benodigde rechten'), h('p', {}, API_PERMISSIONS.join(', ')),
+      h('p', {}, 'Alleen voor het tabblad Opruimen ook: asset.delete')));
   const select = h('select', { name: 'immichPersonId', onchange: () => {
     ownAccount.hidden = select.value !== '';
   } },

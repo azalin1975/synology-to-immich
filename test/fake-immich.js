@@ -9,6 +9,8 @@ const publicAlbum = ({ id, albumName, assets, users }) => ({
 export class FakeImmich {
   loadedPhotos = 0;
   albums = new Map();
+  hasTrash = true;
+  forbidden = null; // method that the API keys may not use
   writes = []; // requests that changed something
   #users;
   #assets;
@@ -25,6 +27,9 @@ export class FakeImmich {
     if (!user) {
       return [401, { message: 'Invalid API key' }];
     }
+    if (method === this.forbidden) {
+      return [403, { message: 'Missing required permission' }];
+    }
     if (method !== 'GET' && !/search|check/.test(path)) {
       this.writes.push(`${method} ${path}`);
     }
@@ -33,12 +38,18 @@ export class FakeImmich {
       case 'users':
         return [200, { id: user, name: user, email: `${user}@example.com` }];
       case 'server':
+        if (id === 'features') {
+          return [200, { trash: this.hasTrash }];
+        }
         return [200, { image: ['.jpg', '.heic'], video: ['.mp4'], sidecar: ['.xmp'] }];
       case 'search':
         return this.#search(body);
       case 'assets':
         if (method === 'GET') {
           return [200, this.#assets.find((asset) => asset.id === id && asset.ownerId === user)];
+        }
+        if (method === 'DELETE') {
+          return this.#trash(user, body);
         }
         return id === 'bulk-upload-check' ? this.#checkChecksums(user, body) : this.#upload(user, body);
       default:
@@ -64,6 +75,18 @@ export class FakeImmich {
       items: matches.slice(start, start + size),
       nextPage: matches.length > start + size ? String(page + 1) : null,
     } }];
+  }
+
+  /** Like the real server this refuses everything when one photo belongs to somebody else. */
+  #trash(user, { ids, force }) {
+    const found = this.#assets.filter(({ id }) => ids.includes(id));
+    if (force || found.length < ids.length || found.some(({ ownerId }) => ownerId !== user)) {
+      return [400, { message: 'Not found or no asset.delete access' }];
+    }
+    found.forEach((asset) => {
+      asset.isTrashed = true;
+    });
+    return [204];
   }
 
   #checkChecksums(user, body) {
