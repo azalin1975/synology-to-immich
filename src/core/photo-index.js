@@ -26,6 +26,11 @@ export class PhotoIndex {
     }
   }
 
+  /** Whether there is any photo with this name, regardless of size and time. */
+  hasName({ filename }) {
+    return this.#byName.has(normalizeName(filename));
+  }
+
   /** Finds the id of a Synology photo by name and size, or else by name and capture time. */
   find(item) {
     const name = normalizeName(item.filename);

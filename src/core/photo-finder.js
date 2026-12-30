@@ -1,4 +1,5 @@
 import { periodsOf } from './periods.js';
+import { PhotoChecksums } from './photo-checksums.js';
 import { SHARED_SPACE_OWNER } from './synology.js';
 
 const ownerIdOf = (item) => Number(item.owner_user_id);
@@ -9,21 +10,22 @@ const ownerIdOf = (item) => Number(item.owner_user_id);
  * See Migration for the meaning of people and checksums.
  */
 export class PhotoFinder {
-  #synology;
   #albumOwner;
   #people;
-  #checksums;
+  #photoChecksums;
+  #compareContent;
   #signal;
   #onProgress;
   #periods = [];
   #personByOwner = new Map(); // Synology user id => person
   #guessedOwners = new Set(); // Synology user ids
 
-  constructor({ synology, albumOwner, people, sharedSpacePerson, checksums, signal, onProgress }) {
-    this.#synology = synology;
+  /** @param compareContent whether to download photos that are not found in another way, to compare the checksum */
+  constructor({ synology, albumOwner, people, sharedSpacePerson, checksums, compareContent = true, signal, onProgress }) {
     this.#albumOwner = albumOwner;
     this.#people = people;
-    this.#checksums = checksums;
+    this.#photoChecksums = new PhotoChecksums({ synology, known: checksums, signal });
+    this.#compareContent = compareContent;
     this.#signal = signal;
     this.#onProgress = onProgress;
     for (const person of people) {
@@ -51,11 +53,13 @@ export class PhotoFinder {
   }
 
   /**
-   * Returns the photo ids that were found per person, and the missing photos as
+   * Returns the photo ids that were found per person, the same photos separately in matches as
+   * { item, person, assetId }, and the missing photos as
    * { item, person, ownerIsCertain, checksum }. Person and checksum are null when unknown.
    */
   async findAll(album, items) {
     const found = new Map(); // person => Set of photo ids
+    const matches = [];
     const missing = [];
     for (const [index, item] of items.entries()) {
       const report = (file) => this.#onProgress({
@@ -67,6 +71,7 @@ export class PhotoFinder {
       });
       if (assetId) {
         found.set(person, (found.get(person) ?? new Set()).add(assetId));
+        matches.push({ item, person, assetId });
       } else {
         const ownerId = ownerIdOf(item);
         missing.push({
@@ -77,7 +82,7 @@ export class PhotoFinder {
         });
       }
     }
-    return { found, missing };
+    return { found, matches, missing };
   }
 
   async #load(people) {
@@ -127,7 +132,10 @@ export class PhotoFinder {
     if (byName) {
       return byName;
     }
-    const checksum = await this.#checksum(album, item, onRead);
+    if (!this.#compareContent) {
+      return { checksum: null };
+    }
+    const checksum = await this.#photoChecksums.of(item, album.id, onRead);
     const byChecksum = checksum
       && await this.#searchPeople(item, (immich) => immich.findByChecksum(checksum, this.#signal));
     return byChecksum || { checksum };
@@ -144,18 +152,5 @@ export class PhotoFinder {
       }
     }
     return null;
-  }
-
-  async #checksum(album, item, onRead) {
-    const key = `${item.id}|${item.filesize}|${item.indexed_time}`;
-    if (!this.#checksums.has(key)) {
-      onRead(0);
-      const sha1 = await this.#synology.checksum(item, album.id, { signal: this.#signal, onRead });
-      if (!sha1) {
-        return null;
-      }
-      this.#checksums.set(key, sha1);
-    }
-    return this.#checksums.get(key);
   }
 }

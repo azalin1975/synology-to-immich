@@ -1,3 +1,5 @@
+import { findExistingAlbum } from './find-existing-album.js';
+
 const EDITOR_ROLES = ['upload', 'manage', 'management']; // in Synology
 
 /** What the interface needs to know about a missing photo. */
@@ -111,16 +113,14 @@ export class AlbumCopier {
       synologyUsers.some(({ synologyUsername }) => synologyUsername.toLowerCase() === name.toLowerCase()));
   }
 
-  /** Known from an earlier run, or else the only album with the same name. */
   async #existingAlbum(album, uniqueName) {
-    const albums = await this.#owner.immich.ownedAlbums(this.#signal);
-    const known = this.#links.get(this.#linkKey(album))?.albumId;
-    if (albums.some(({ id }) => id === known)) {
-      return known;
-    }
-    // Never take over an album that belongs to another Synology album
-    const candidates = albums.filter(({ id, albumName }) => albumName === album.name && !this.#links.isUsed(id));
-    return uniqueName && candidates.length === 1 ? candidates[0].id : null;
+    return findExistingAlbum({
+      name: album.name,
+      linkKey: this.#linkKey(album),
+      uniqueName,
+      ownedAlbums: await this.#owner.immich.ownedAlbums(this.#signal),
+      links: this.#links,
+    });
   }
 
   /** Makes sure that the Immich album exists and is shared with the members. Returns its id. */
