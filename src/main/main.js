@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { AppError } from '../core/app-error.js';
 import { AlbumLinks } from './album-links.js';
 import { AppUpdater } from './app-updater.js';
+import { ChecksumStore } from './checksum-store.js';
 import { installPackage } from './install-package.js';
 import { registerHandlers } from './ipc-handlers.js';
 import { ProgressThrottle } from './progress-throttle.js';
@@ -101,6 +102,7 @@ async function start() {
   service = new Service({
     settings: await Settings.load(join(folder, 'settings.json'), createVault()),
     links: await AlbumLinks.load(join(folder, 'album-links.json')),
+    checksumStore: await ChecksumStore.load(join(folder, 'photo-checksums.json')),
   });
   registerHandlers(handlers, pathToFileURL(PAGE).href);
   createWindow();

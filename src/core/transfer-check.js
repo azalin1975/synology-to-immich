@@ -179,8 +179,10 @@ export class TransferCheck {
     const isOwn = Number(item.owner_user_id) === this.#synology.userId;
     let assetId = immich.findOnSameDay(item);
     let checksum = null;
-    if (!assetId && isOwn && this.#compareContent) {
-      checksum = await this.#photoChecksums.of(item, null, onRead);
+    if (!assetId && isOwn) {
+      checksum = this.#compareContent
+        ? await this.#photoChecksums.of(item, null, onRead)
+        : this.#photoChecksums.known(item);
       assetId = checksum && await immich.findByChecksum(checksum, this.#signal);
     }
     if (assetId) {

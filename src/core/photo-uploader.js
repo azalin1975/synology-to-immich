@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { AppError } from './app-error.js';
+import { PhotoChecksums } from './photo-checksums.js';
 
 const NO_ACCESS = [401, 403];
 
@@ -8,11 +10,14 @@ const NO_ACCESS = [401, 403];
  */
 export class PhotoUploader {
   #synology;
+  #photoChecksums;
   #signal;
   #onProgress;
 
-  constructor({ synology, signal, onProgress }) {
+  /** @param checksums see Migration. Is filled with the photos that are uploaded */
+  constructor({ synology, checksums = new Map(), signal, onProgress }) {
     this.#synology = synology;
+    this.#photoChecksums = new PhotoChecksums({ synology, known: checksums, signal });
     this.#signal = signal;
     this.#onProgress = onProgress;
   }
@@ -98,18 +103,21 @@ export class PhotoUploader {
       throw new AppError('not-downloadable');
     }
     const expected = Number(item.filesize);
+    const hash = createHash('sha1');
     let size = 0;
     for await (const chunk of file) {
       size += chunk.length;
       if (size > expected) {
         break;
       }
+      hash.update(chunk);
       onRead(size);
       yield chunk;
     }
     if (size !== expected) {
       throw new AppError('size-differs');
     }
+    this.#photoChecksums.remember(item, hash.digest('hex'));
   }
 
   /** Problems with one photo do not stop the others. Any other error is thrown again. */

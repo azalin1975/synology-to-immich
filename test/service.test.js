@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { AlbumLinks } from '../src/main/album-links.js';
+import { ChecksumStore } from '../src/main/checksum-store.js';
 import { Service } from '../src/main/service.js';
 import { Settings } from '../src/main/settings.js';
 import { startServers } from './fake-servers.js';
@@ -25,6 +26,7 @@ async function openService(options = {}) {
   service = new Service({
     settings: await Settings.load(join(folder, 'settings.json'), options.vault ?? vault),
     links: await AlbumLinks.load(join(folder, 'links.json')),
+    checksumStore: await ChecksumStore.load(join(folder, 'checksums.json')),
   });
 }
 
@@ -370,6 +372,27 @@ test('uploads the Personal Space, logs in again when needed and can be cancelled
   assert.deepEqual([result.present, result.uploaded, result.remaining], [1, 1, 0]);
 });
 
+test('does not upload a photo again that Immich has under another name or date, also after a restart', async () => {
+  servers.synology.space = { 1: [
+    photo(50, 'copy of A1.jpg', 'aaaa', 1),
+    photo(51, 'A1.jpg', 'aaaa', 1, 1751371200), // a year later
+    photo(52, 'removed.jpg', 'trash', 1),
+  ] };
+  const request = { personId: ids.alex, apply: true };
+  const first = await service.uploadSpace(request, () => {});
+  assert.deepEqual([first.result.uploaded, first.result.present], [0, 2]);
+  const { downloads } = servers.synology;
+
+  await service.close();
+  await openService();
+  const { result } = await service.uploadSpace({ ...request, apply: false }, () => {});
+  assert.deepEqual([result.present, result.remaining], [2, 0]);
+  assert.deepEqual(result.failed.map(({ filename, reason }) => [filename, reason.code]), [['removed.jpg', 'trashed']]);
+  const { report } = await service.checkTransfer({ personId: ids.alex }, () => {});
+  assert.deepEqual(report.space.problems.map(({ filename }) => filename), ['removed.jpg']);
+  assert.equal(servers.synology.downloads, downloads);
+});
+
 test('uploads the Personal Space of someone without an Immich account to the linked account', async () => {
   servers.synology.space = { 9: [photo(50, 'one.jpg', 'one', 9)] };
   const { id } = await service.savePerson({
@@ -424,7 +447,11 @@ test('keeps a password that was not filled in again, unless the username changes
 /** The app on another computer, that has no settings yet. */
 async function openOtherComputer() {
   const load = async (name, Class, ...args) => Class.load(join(folder, 'other', name), ...args);
-  return new Service({ settings: await load('settings.json', Settings, vault), links: await load('links.json', AlbumLinks) });
+  return new Service({
+    settings: await load('settings.json', Settings, vault),
+    links: await load('links.json', AlbumLinks),
+    checksumStore: await load('checksums.json', ChecksumStore),
+  });
 }
 
 test('another computer continues with the exported settings and completes the same album', async () => {

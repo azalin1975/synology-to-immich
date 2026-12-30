@@ -16,12 +16,13 @@ export class Service {
   #links;
   #sessions;
   #albums = new Map(); // person id => albums from Synology
-  #checksums = new Map(); // of photos that had to be downloaded to recognize them
+  #checksumStore;
   #run = null; // AbortController of the current run
 
-  constructor({ settings, links }) {
+  constructor({ settings, links, checksumStore }) {
     this.#settings = settings;
     this.#links = links;
+    this.#checksumStore = checksumStore;
     this.#sessions = new SynologySessions(settings);
   }
 
@@ -124,7 +125,8 @@ export class Service {
           synology,
           account: { name: account.name, immich: this.#immich(account, http) },
           folder: path,
-          photoUploader: new PhotoUploader({ synology, signal, onProgress }),
+          photoUploader: new PhotoUploader({ synology, checksums: this.#checksumStore.checksums, signal, onProgress }),
+          checksums: this.#checksumStore.checksums,
           apply: apply === true,
           limit,
           signal,
@@ -206,6 +208,7 @@ export class Service {
       throw error;
     } finally {
       this.#run = null;
+      await this.#checksumStore.save(); // also after a failure, because a run can take hours
     }
   }
 
@@ -253,7 +256,7 @@ export class Service {
       people,
       sharedSpacePerson: people.find(({ id }) => id === this.#sharedSpaceAccountId()),
       links: this.#links,
-      checksums: this.#checksums,
+      checksums: this.#checksumStore.checksums,
     };
   }
 
@@ -333,7 +336,7 @@ export class Service {
 
   /** Forgets what was read from the servers. */
   async #forgetEverybody() {
-    this.#checksums.clear(); // photo numbers belong to one Synology
+    await this.#checksumStore.clear(); // photo numbers belong to one Synology
     this.#albums.clear();
     await this.#sessions.closeAll();
   }
