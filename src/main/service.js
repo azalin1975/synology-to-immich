@@ -3,6 +3,8 @@ import { homeFolder } from '../core/home-folder.js';
 import { Immich } from '../core/immich.js';
 import { Migration } from '../core/migration.js';
 import { PhotoUploader } from '../core/photo-uploader.js';
+import { sharedFolder } from '../core/shared-folder.js';
+import { SharedFolderSync } from '../core/shared-folder-sync.js';
 import { SpaceUploader } from '../core/space-uploader.js';
 import { ThumbnailCleaner } from '../core/thumbnail-cleaner.js';
 import { TransferCheck } from '../core/transfer-check.js';
@@ -160,6 +162,39 @@ export class Service {
         }).run();
       }));
     return { cancelled, report };
+  }
+
+  /**
+   * Checks whether the folder of the Shared Space, or a folder in it, is completely in the Immich account
+   * of the person chosen for the Shared Space. Uploads what is missing only when apply is true.
+   * The report, as described in SharedFolderSync, is null when it was cancelled before the check had finished.
+   * @param personId whose Synology login reads the folder
+   */
+  async syncSharedFolder({ personId, folder, compareContent, apply, completeAlbums, otp }, onProgress) {
+    const path = sharedFolder(folder);
+    if (!this.#settings.sharedSpacePersonId) {
+      throw new AppError('no-shared-space-person');
+    }
+    const account = this.#immichAccountOf(this.#settings.sharedSpacePersonId);
+    const { checksums } = this.#checksumStore;
+    let sync = null;
+    const cancelled = await this.#runCancellable((http, signal) =>
+      this.#sessions.use(personId, otp, (synology) => {
+        sync = new SharedFolderSync({
+          synology,
+          account: { id: account.id, name: account.name, immich: this.#immich(account, http) },
+          folder: path,
+          photoUploader: new PhotoUploader({ synology, checksums, signal, onProgress }),
+          checksums,
+          compareContent: compareContent === true,
+          apply: apply === true,
+          completeAlbums: completeAlbums === true,
+          signal,
+          onProgress,
+        });
+        return sync.run();
+      }));
+    return { cancelled, report: sync?.report ?? null };
   }
 
   /** Changes nothing. The result, as described in ThumbnailCleaner, is null when it was cancelled. */

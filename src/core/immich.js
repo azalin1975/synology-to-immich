@@ -4,6 +4,7 @@ import { PhotoIndex } from './photo-index.js';
 
 const ADD_CHUNK_SIZE = 500;
 const ARCHIVED = { visibility: 'archive' }; // a search may leave these out unless they are asked for
+const HIDDEN = { visibility: 'hidden' }; // videos of Live Photos that were uploaded as a separate file
 const TRASH_CHUNK_SIZE = 500;
 
 /** Immich account of one person, with an index of the photos that were loaded from it. */
@@ -18,6 +19,7 @@ export class Immich {
   #photos = new PhotoIndex();
   #trash = new PhotoIndex();
   #withLiveVideo = new Set(); // ids of the loaded Live Photos that have their video
+  #hidden = new Set(); // ids of the loaded files that Immich only shows as part of a Live Photo
   #hasEverything = false; // whether all photos were loaded
 
   constructor({ http, url, apiKey }) {
@@ -105,6 +107,7 @@ export class Immich {
   async loadAll(signal) {
     await this.#index({}, signal);
     await this.#index(ARCHIVED, signal);
+    await this.#index(HIDDEN, signal);
     this.#hasEverything = true;
   }
 
@@ -151,6 +154,11 @@ export class Immich {
   /** Whether a photo that was loaded is a Live Photo with its video. */
   hasLiveVideo(assetId) {
     return this.#withLiveVideo.has(assetId);
+  }
+
+  /** Whether a file that was loaded is only visible as the video of a Live Photo. */
+  isHidden(assetId) {
+    return this.#hidden.has(assetId);
   }
 
   async findByChecksum(checksum, signal) {
@@ -245,6 +253,9 @@ export class Immich {
         this.#photos.add(asset);
         if (asset.livePhotoVideoId) {
           this.#withLiveVideo.add(asset.id);
+        }
+        if (filter.visibility === HIDDEN.visibility) {
+          this.#hidden.add(asset.id);
         }
       }
     }

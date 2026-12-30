@@ -5,6 +5,7 @@ const STEPS = {
   // The number of files in a folder is not known in advance
   reading: (event) => `Lezen uit Synology${event.found ? `: ${number(event.found)} bestanden gevonden` : current(event)}`,
   loading: () => 'Foto\'s opzoeken in Immich',
+  albums: (event) => `Albums lezen uit Immich${current(event)}`,
   comparing: (event) => `Foto's vergelijken${current(event)}`,
   checking: (event) => `Ontbrekende foto's controleren${current(event)}`,
   uploading: (event) => `Foto's kopiëren naar Immich${current(event)}${event.failed > 0 ? `, ${number(event.failed)} niet gelukt` : ''}`,

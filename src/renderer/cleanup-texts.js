@@ -1,6 +1,4 @@
-const number = (value) => value.toLocaleString('nl-NL');
-
-export const files = (count) => `${number(count)} ${count === 1 ? 'bestand' : 'bestanden'}`;
+import { files } from './counts.js';
 
 /** Synology uses the same few names for all thumbnails, so counts per name are easier to judge than a long list. */
 export function countPerName(found) {

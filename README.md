@@ -1,6 +1,6 @@
 # Synology to Immich
 
-Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person, and those that are still in the folder of Synology Moments. A check shows per person what is not in Immich yet, and why.
+Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person, and those that are still in the folder of Synology Moments. A check shows per person what is not in Immich yet, and why. The folder of the Shared Space can be checked and completed as a whole.
 
 The app links photos that are already in Immich. Photos that are missing there are copied from Synology only when you ask for it. The app only reads from Synology. It never changes or deletes photos, except that it can move thumbnails that Synology made to the trash of Immich when you ask for it.
 
@@ -57,13 +57,25 @@ Photos from the former Synology Moments may be in a folder that Synology Photos 
 - Files that Immich does not accept as a photo or video are skipped and counted.
 - Synology only knows when these files were last changed. A photo for which that differs more than a day from the date in Immich counts as missing in the first dry run. Immich recognizes it when it is uploaded, and does not store it twice. After that the app recognizes it as well.
 
+### Shared folder
+
+The tab *Gedeelde map* checks whether every file in the folder of the Shared Space (`/photo`) and its subfolders is in Immich, and can upload what is missing. It reads the folder through File Station with the Synology login of the person whose tab it is, so that account needs access to the folder and permission to use File Station. The photos belong to the person chosen under *Gedeelde ruimte* in *Instellingen*.
+
+1. *Controleren* changes nothing. The report shows per folder which files are not in order, and why. *Rapport opslaan* saves it as a spreadsheet file (CSV). Fill in a subfolder, such as `/photo/Kerst 2012`, to start small.
+2. *Synchroniseren* uploads what is missing, and adds it to the album of its folder. Photos that are already in Immich can be added to that album as well. Doing it again only adds what is missing.
+
+- The album of a folder is the one with the name of that folder, like the Immich CLI does with `--album`. Folders with the same name in different places therefore share an album. Files directly in `/photo` need no album.
+- Before emptying the folder, tick *De inhoud van alle bestanden vergelijken*. The app then reads every file and only counts it as present when exactly that file is in Immich. Without it, files are recognized by name, size and date.
+- Files that Immich does not support and folders that Synology refuses to show are in the report. The folders `@eaDir` and `#recycle` are left out, and thumbnails that Synology made are only counted. File Station may hide folders from somebody without access, so compare the total with the properties of the folder in File Station.
+- Files in the trash of Immich are reported, but not uploaded again.
+
 ### Check
 
 The tab *Controle* of a person checks whether all albums that person created, the Personal Space and the folder of Moments are completely in Immich. It changes nothing. The report shows per album and folder which photos are not in order, and why. *Rapport opslaan* saves it as a spreadsheet file (CSV).
 
 - It normally downloads nothing: photos are recognized by name, size and date. A photo that has another name in Immich is therefore reported as not found, unless the app downloaded it before. Tick *Ook de inhoud vergelijken* to compare the checksum of the photos that are not found, which takes longer.
 - A Live Photo is reported when its video is not in Immich.
-- The Shared Space is only checked as far as its photos are in an album. With whom albums are shared is not checked.
+- The Shared Space is only checked as far as its photos are in an album. The tab *Gedeelde map* checks all of it. With whom albums are shared is not checked.
 
 ### Clean up thumbnails
 
@@ -142,7 +154,7 @@ Consulted while making this app:
 
 - [synmich](https://github.com/t3ksin/synmich) by Jeffrey Schnyder (MIT). The way this app logs in to Synology, chooses API versions, and reads albums and original photos from Synology Photos is based on it. Synology does not document that API.
 - [Immich](https://github.com/immich-app/immich) by the Immich contributors (AGPL-3.0). Its API specification and source code were read to learn how the server behaves.
-- [File Station API Guide](https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf) by Synology, for reading the folder of Moments.
+- [File Station API Guide](https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf) by Synology, for reading the folder of Moments and the shared folder.
 - [synology-api](https://github.com/N4S4/synology-api) by Renato Visaggio (MIT), for finding the name of a folder in Synology Photos.
 
 Included in the package:

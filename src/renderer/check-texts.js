@@ -1,12 +1,24 @@
-import { albums as countAlbums, photos } from './counts.js';
+import { albums as countAlbums, files, photos } from './counts.js';
 import { errorText } from './messages.js';
 import { missingReasonText } from './missing-reasons.js';
 
-/** The kinds of parts in a report, as described in TransferCheck, and how to complete them. */
+/**
+ * The kinds of parts in a report, as described in TransferCheck and SharedFolderSync, and how to complete them.
+ * Reasons replaces some of the texts in REASONS.
+ */
 const PARTS = {
   album: { label: 'Album', upload: 'Zet het album over op het tabblad Albums en vink het kopiëren van ontbrekende foto\'s aan.' },
   space: { label: 'Persoonlijke ruimte', upload: 'Upload wat ontbreekt op het tabblad Persoonlijke ruimte.' },
   moments: { label: 'Moments', upload: 'Upload wat ontbreekt op het tabblad Moments.' },
+  folder: {
+    label: 'Gedeelde map',
+    upload: 'Kies Synchroniseren om het te kopiëren.',
+    reasons: {
+      'album-missing': () => 'Het bestand staat in Immich, maar het album van deze map nog niet. Synchroniseren maakt het album.',
+      'not-in-album': () => 'Het bestand staat in Immich, maar nog niet in het album van deze map. Synchroniseren voegt het toe.',
+      'same-name': () => 'In Immich staat een bestand met dezelfde naam, maar het is niet zeker dat het hetzelfde is. Synchroniseren kopieert het alleen als het echt ontbreekt.',
+    },
+  },
 };
 
 /** Reasons that only a check gives. The others are in missing-reasons.js. */
@@ -22,7 +34,7 @@ const REASONS = {
 };
 
 const reasonText = (reason, kind, personOf) =>
-  REASONS[reason.code]?.(reason, PARTS[kind], personOf) ?? missingReasonText(reason);
+  (PARTS[kind].reasons?.[reason.code] ?? REASONS[reason.code])?.(reason, PARTS[kind], personOf) ?? missingReasonText(reason);
 
 /** All parts of a report in one list, each with its kind: 'album', 'space' or 'moments'. */
 export function reportParts({ albums, space, moments }) {
@@ -35,7 +47,7 @@ export function reportParts({ albums, space, moments }) {
 
 export const isComplete = ({ error, problems }) => !error && problems.length === 0;
 
-export const partTitle = ({ kind, name }) => (kind === 'album' ? name : PARTS[kind].label);
+export const partTitle = ({ kind, name }) => (['album', 'folder'].includes(kind) ? name : PARTS[kind].label);
 
 /** What is wrong with a part that is not complete. */
 export function partStatus({ kind, error, total, exists, problems }) {
@@ -45,7 +57,7 @@ export function partStatus({ kind, error, total, exists, problems }) {
   if (kind === 'album' && !exists) {
     return `Album staat niet in Immich, ${photos(total)}`;
   }
-  return `${problems.length.toLocaleString('nl-NL')} van ${photos(total)} niet in orde`;
+  return `${problems.length.toLocaleString('nl-NL')} van ${kind === 'folder' ? files(total) : photos(total)} niet in orde`;
 }
 
 /** The conclusion of a report, as { title, text, complete }. */
@@ -82,8 +94,11 @@ export function problemsByReason({ kind, problems }, personOf) {
 }
 
 /** The whole report as rows for a spreadsheet, with a row for every photo that is not in order. */
-export function reportRows(report, personOf) {
-  const rows = reportParts(report).flatMap((part) => {
+export const reportRows = (report, personOf) => partRows(reportParts(report), personOf);
+
+/** Like reportRows, for a list of parts that each have their kind. */
+export function partRows(parts, personOf) {
+  const rows = parts.flatMap((part) => {
     const { label } = PARTS[part.kind];
     const name = part.name ?? '';
     if (part.error) {

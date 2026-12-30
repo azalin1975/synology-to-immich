@@ -47,7 +47,7 @@ export class AboutView {
         h('dt', {}, link('immich', 'Immich')),
         h('dd', {}, 'Van de makers van Immich, AGPL versie 3. De API-beschrijving en de broncode zijn gebruikt om te zien hoe Immich werkt.'),
         h('dt', {}, link('fileStationGuide', 'File Station API Guide')),
-        h('dd', {}, 'Van Synology. Gebruikt voor het lezen van de map Moments.'),
+        h('dd', {}, 'Van Synology. Gebruikt voor het lezen van de map Moments en de gedeelde map.'),
         h('dt', {}, link('synologyApi', 'synology-api')),
         h('dd', {}, 'Van Renato Visaggio, MIT-licentie. Gebruikt om te zien hoe Synology Photos de naam van een map geeft.')),
       h('p', {}, 'Deze onderdelen worden meegeleverd:'),

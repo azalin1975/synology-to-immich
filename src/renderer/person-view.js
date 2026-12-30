@@ -2,11 +2,12 @@ import { AlbumsView } from './albums-view.js';
 import { CheckView } from './check-view.js';
 import { CleanupView } from './cleanup-view.js';
 import { h } from './dom.js';
+import { SharedFolderView } from './shared-folder-view.js';
 import { MOMENTS, PERSONAL_SPACE } from './space-sources.js';
 import { SpaceView } from './space-view.js';
 
 const TABS = {
-  albums: 'Albums', space: 'Persoonlijke ruimte', moments: 'Moments', check: 'Controle', cleanup: 'Opruimen',
+  albums: 'Albums', space: 'Persoonlijke ruimte', moments: 'Moments', shared: 'Gedeelde map', check: 'Controle', cleanup: 'Opruimen',
 };
 
 /** Everything that can be copied for one person, with a tab for each kind, one to check it all and one to clean up. */
@@ -21,6 +22,7 @@ export class PersonView {
       albums: new AlbumsView(app, person),
       space: new SpaceView(app, person, PERSONAL_SPACE),
       moments: new SpaceView(app, person, MOMENTS),
+      shared: new SharedFolderView(app, person),
       check: new CheckView(app, person),
       cleanup: new CleanupView(app, person),
     };
