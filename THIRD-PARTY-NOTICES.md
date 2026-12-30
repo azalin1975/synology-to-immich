@@ -51,7 +51,7 @@ The API specification and the source code of the server and the command line too
 
 <https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf>
 
-The official documentation of Synology, used for reading the folder of Moments.
+The official documentation of Synology, used for reading the folder of Moments and the shared folder.
 
 ### synology-api
 

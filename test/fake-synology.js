@@ -8,7 +8,8 @@ export class FakeSynology {
   albums;
   space;
   folders = {}; // folder id => path in the Personal Space
-  files = {}; // user id => files in the home folder, as { path, content, mtime }
+  files = {}; // user id => files that this user sees in File Station, as { path, content, mtime }
+  unreadable = []; // paths of folders that nobody may read
   sessions = new Map(); // session id => user id
   #logins;
   #trusted = new Set(); // device ids
@@ -85,6 +86,9 @@ export class FakeSynology {
   /** Folders exist when there is a file in them. */
   #listFolder(files, { folder_path: quotedPath, offset, limit }) {
     const folder = `${JSON.parse(quotedPath)}/`;
+    if (this.unreadable.includes(JSON.parse(quotedPath))) {
+      return failure(407);
+    }
     const inside = files.filter(({ path }) => path.startsWith(folder));
     if (inside.length === 0) {
       return failure(408);

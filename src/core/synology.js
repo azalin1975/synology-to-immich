@@ -7,6 +7,7 @@ const DEVICE_NAME = 'synology-to-immich';
 const SESSION_ERRORS = [106, 107, 119];
 const FOLDER_ERRORS = { 105: 'folder-no-access', 407: 'folder-no-access', 408: 'folder-not-found' };
 const SYSTEM_FOLDERS = ['@eaDir', '#recycle']; // thumbnails and the recycle bin
+const HOME = '/home/'; // everything in it belongs to the user who logged in
 const OTP_ERRORS = [403, 406];
 const LOGIN_ERRORS = {
   400: 'synology-password',
@@ -101,17 +102,24 @@ export class Synology {
   /**
    * All files in a folder and its subfolders, described like photos from Synology Photos.
    * That program does not know these files, so their time is when the file was last changed.
-   * @param folder path in the home folder of this user, such as /home/Moments
+   * @param folder path such as /home/Moments or /photo. Of a shared folder, the owner is SHARED_SPACE_OWNER
    * @param onFound receives the number of files found so far
+   * @param onSkipped called for every thumbnail that was left out
+   * @param onUnreadable receives the path and an error code of a subfolder that cannot be read.
+   *   Without it, such a folder is an error
    */
-  async folderItems(folder, { signal, onFound = () => {} } = {}) {
+  async folderItems(folder, { signal, onFound = () => {}, onSkipped = () => {}, onUnreadable = null } = {}) {
     const items = [];
     const folders = [folder];
     while (folders.length > 0) {
-      for (const entry of await this.#folderEntries(folders.pop(), signal)) {
+      const current = folders.pop();
+      const isOptional = onUnreadable && current !== folder;
+      for (const entry of await this.#folderEntries(current, signal, isOptional ? onUnreadable : null)) {
         if (!entry.isdir) {
           const item = this.#fileItem(entry);
-          if (!isThumbnail(item)) {
+          if (isThumbnail(item)) {
+            onSkipped();
+          } else {
             items.push(item);
           }
         } else if (!SYSTEM_FOLDERS.includes(entry.name)) {
@@ -159,7 +167,7 @@ export class Synology {
     await this.#call('SYNO.Foto.UserInfo', 'me', 1, {}, signal);
   }
 
-  async #folderEntries(folder, signal) {
+  async #folderEntries(folder, signal, onUnreadable) {
     try {
       return await this.#list('SYNO.FileStation.List', 'list', 2, 1000, {
         folder_path: JSON.stringify(folder),
@@ -167,6 +175,10 @@ export class Synology {
       }, signal);
     } catch (error) {
       const code = FOLDER_ERRORS[error.details?.code];
+      if (code && onUnreadable) {
+        onUnreadable(folder, code);
+        return [];
+      }
       throw code ? new AppError(code, { folder }) : error;
     }
   }
@@ -177,7 +189,7 @@ export class Synology {
       filename: name,
       filesize: additional.size,
       time: additional.time.mtime,
-      owner_user_id: this.userId, // everything in the home folder belongs to this user
+      owner_user_id: path.startsWith(HOME) ? this.userId : SHARED_SPACE_OWNER,
     };
   }
 

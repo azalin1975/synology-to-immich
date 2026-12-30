@@ -7,11 +7,13 @@ import { AppUpdater } from './app-updater.js';
 import { ChecksumStore } from './checksum-store.js';
 import { installPackage } from './install-package.js';
 import { registerHandlers } from './ipc-handlers.js';
+import { mayGainPrivileges } from './may-gain-privileges.js';
 import { ProgressThrottle } from './progress-throttle.js';
 import { saveCsv } from './save-csv.js';
 import { Service } from './service.js';
 import { chooseSettingsFile, saveSettingsFile } from './settings-file-dialogs.js';
 import { Settings } from './settings.js';
+import { startAfterExit } from './start-after-exit.js';
 import { createVault } from './vault.js';
 
 const PAGE = join(import.meta.dirname, '../renderer/index.html');
@@ -50,6 +52,7 @@ const handlers = {
   copyAlbums: (request) => service.copyAlbums(request, (event) => progress.report(event)),
   uploadSpace: (request) => service.uploadSpace(request, (event) => progress.report(event)),
   checkTransfer: (request) => service.checkTransfer(request, (event) => progress.report(event)),
+  syncSharedFolder: (request) => service.syncSharedFolder(request, (event) => progress.report(event)),
   findThumbnails: (personId) => service.findThumbnails(personId, (event) => progress.report(event)),
   trashThumbnails: (personId, assetIds) =>
     service.trashThumbnails(personId, assetIds, (event) => progress.report(event)),
@@ -72,8 +75,11 @@ async function installUpdate() {
   if (service.isRunning) {
     throw new AppError('busy');
   }
+  if (!await mayGainPrivileges()) {
+    throw new AppError('update-reopen');
+  }
   await updater.update((event) => window?.webContents.send('update-progress', event));
-  app.relaunch();
+  startAfterExit(process.pid, process.execPath, process.argv.slice(1));
   app.quit();
 }
 

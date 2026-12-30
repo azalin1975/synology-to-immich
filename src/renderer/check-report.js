@@ -1,5 +1,5 @@
 import { isComplete, partStatus, partTitle, problemsByReason, reportParts } from './check-texts.js';
-import { albums as countAlbums, photos } from './counts.js';
+import { albums as countAlbums, files, photos } from './counts.js';
 import { h } from './dom.js';
 import { errorText } from './messages.js';
 
@@ -34,7 +34,8 @@ function totals({ albums, space, moments }) {
   return h('dl', {}, rows.flatMap(([label, text]) => [h('dt', {}, label), h('dd', {}, text)]));
 }
 
-function partDetails(part, personOf) {
+/** One part of a report with its problems. The part has its kind, like in reportParts. */
+export function partDetails(part, personOf) {
   return h('details', {},
     h('summary', {},
       h('span', { class: 'report-name' }, partTitle(part)),
@@ -46,7 +47,7 @@ function partDetails(part, personOf) {
 
 function reasonDetails({ text, problems }, { kind }, personOf) {
   return h('div', { class: 'report-reason' },
-    h('p', {}, h('strong', {}, `${photos(problems.length)}:`), ` ${text}`),
+    h('p', {}, h('strong', {}, `${kind === 'folder' ? files(problems.length) : photos(problems.length)}:`), ` ${text}`),
     h('ul', { class: 'missing' }, problems.slice(0, MAX_VISIBLE).map(({ filename, folder, personId }) => h('li', {},
       h('div', {}, filename, folder && h('small', {}, folder)),
       // In the other parts everything belongs to the same person

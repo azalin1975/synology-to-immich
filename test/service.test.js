@@ -559,3 +559,16 @@ test('cleans up thumbnails in the Immich account that somebody uses, without log
   assert.deepEqual(await service.trashThumbnails(id, ['thumb'], () => {}), { cancelled: false, trashed: 1 });
   assert.deepEqual(assets.filter(({ isTrashed }) => isTrashed).map((item) => item.id), ['a3', 'thumb']);
 });
+
+test('synchronizes the shared folder to the account of the person chosen for the Shared Space', async () => {
+  servers.synology.files = { 1: [{ path: '/photo/Pasen/p1.jpg', content: 'pasen', mtime: 1719835200 }] };
+  const request = { personId: ids.alex, folder: '/photo', apply: true };
+  await service.saveSharedSpacePerson(null);
+  await assert.rejects(service.syncSharedFolder(request, () => {}), { code: 'no-shared-space-person' });
+
+  await service.saveSharedSpacePerson(ids.familie);
+  const { cancelled, report } = await service.syncSharedFolder(request, () => {});
+  assert.deepEqual([cancelled, report.uploaded, report.toUpload], [false, 1, 0]);
+  assert.equal(assets.at(-1).ownerId, 'u-familie');
+  await assert.rejects(service.syncSharedFolder({ ...request, folder: '/home/Moments' }, () => {}), { code: 'folder-not-shared' });
+});

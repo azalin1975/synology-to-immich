@@ -76,6 +76,18 @@ export class PhotoUploader {
     }
   }
 
+  /**
+   * Like uploadOne, but returns a reason when the photo turns out to be in the trash.
+   * Immich does not put a photo back that somebody removed, but calls it a duplicate.
+   */
+  async uploadUnlessTrashed(photo, options) {
+    const outcome = await this.uploadOne(photo, options);
+    if (!outcome.reason && !outcome.isNew && await photo.person.immich.isAssetTrashed(outcome.assetId, this.#signal)) {
+      return { reason: { code: 'trashed' } };
+    }
+    return outcome;
+  }
+
   async #obstacle({ person, ownerIsCertain, checksum }) {
     // Never guess, because the photo would end up in the library of the wrong person
     if (!person || !ownerIsCertain) {

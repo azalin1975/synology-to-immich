@@ -25,8 +25,14 @@ const MESSAGES = {
   'synology-api': ({ api, code }) => `Synology gaf fout ${code} bij ${api}.`,
   'folder-not-home': ({ folder }) =>
     `"${folder}" kan niet. Kies een map die begint met /home/, zodat zeker is van wie de foto's zijn.`,
+  'folder-not-shared': ({ folder }) =>
+    `"${folder}" kan niet. Kies /photo of een map daarin, zoals /photo/Kerst 2012.`,
+  'no-shared-space-person': () =>
+    'Kies bij Instellingen, onder Gedeelde ruimte, eerst bij wie de foto\'s uit de gedeelde ruimte in Immich staan.',
   'folder-not-found': ({ folder }) =>
-    `De map ${folder} bestaat niet. Zoek in File Station onder "home" waar Moments staat, bijvoorbeeld /home/Drive/Moments. Let op hoofdletters.`,
+    folder.startsWith('/photo')
+    ? `De map ${folder} bestaat niet, of deze gebruiker mag hem in File Station niet zien. Let op hoofdletters.`
+    : `De map ${folder} bestaat niet. Zoek in File Station onder "home" waar Moments staat, bijvoorbeeld /home/Drive/Moments. Let op hoofdletters.`,
   'folder-no-access': ({ folder }) =>
     `Synology geeft geen toegang tot de map ${folder}. Controleer in DSM of deze gebruiker File Station mag gebruiken.`,
   'otp-required': () => 'Synology vraagt een verificatiecode.',
@@ -49,6 +55,7 @@ const MESSAGES = {
   'update-no-package': () => `Bij deze versie staat geen pakket dat de app kan installeren. ${INSTALL_YOURSELF}`,
   'update-damaged': () => 'De download is beschadigd en niet geïnstalleerd. Probeer het opnieuw.',
   'update-disk-full': () => 'Er is te weinig schijfruimte om de update te downloaden.',
+  'update-reopen': () => 'De app kan nu geen updates installeren. Sluit hem af, open hem opnieuw en klik weer op Downloaden.',
   'update-dismissed': () => 'De update is niet geïnstalleerd, omdat het wachtwoordvenster is gesloten.',
   'update-install': ({ message }) => `De update kon niet worden geïnstalleerd (${message}). ${INSTALL_YOURSELF}`,
   unexpected: ({ message }) => `Er ging iets mis: ${message}`,

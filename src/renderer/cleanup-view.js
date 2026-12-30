@@ -1,6 +1,6 @@
 import { call } from './backend.js';
-import { countPerName, files, summarizeCleanup } from './cleanup-texts.js';
-import { size } from './counts.js';
+import { countPerName, summarizeCleanup } from './cleanup-texts.js';
+import { files, size } from './counts.js';
 import { openDialog } from './dialogs.js';
 import { h } from './dom.js';
 import { ProgressPanel } from './progress-panel.js';
