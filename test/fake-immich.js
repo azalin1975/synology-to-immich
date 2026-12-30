@@ -49,12 +49,14 @@ export class FakeImmich {
     }
   }
 
-  /** Like the real server this also returns photos of partners. */
-  #search({ albumIds, takenAfter, takenBefore, originalFileName: searched, page, size }) {
+  /** Like the real server this also returns photos of partners, and the archive and the trash only when asked. */
+  #search({ albumIds, takenAfter, takenBefore, originalFileName: searched, visibility = 'timeline', withDeleted = false, trashedAfter, page, size }) {
     const start = (page - 1) * size;
     const inAlbum = albumIds && this.albums.get(albumIds[0]).assets;
-    const matches = this.#assets.filter(({ id, localDateTime, originalFileName }) =>
+    const matches = this.#assets.filter(({ id, localDateTime, originalFileName, isTrashed, visibility: assetVisibility = 'timeline' }) =>
       (!inAlbum || inAlbum.has(id))
+      && assetVisibility === visibility
+      && (trashedAfter ? isTrashed : withDeleted || !isTrashed)
       && (!takenAfter || (localDateTime >= takenAfter && localDateTime <= takenBefore))
       && (!searched || originalFileName.toLowerCase().includes(searched.toLowerCase())));
     this.loadedPhotos += Math.min(matches.length - start, size);

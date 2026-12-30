@@ -1,5 +1,6 @@
 import { AlbumCopier } from './album-copier.js';
 import { AppError } from './app-error.js';
+import { connectAccounts } from './connect-accounts.js';
 import { PhotoFinder } from './photo-finder.js';
 import { PhotoUploader } from './photo-uploader.js';
 
@@ -74,14 +75,7 @@ export class Migration {
 
   async #connect() {
     this.#onProgress({ type: 'progress', step: 'connecting', done: 0, total: null });
-    await Promise.all(this.#people.map(({ immich }) => immich.connect(this.#signal)));
-    const seen = new Map();
-    for (const { name, immich } of this.#people) {
-      if (seen.has(immich.id)) {
-        throw new AppError('same-immich-account', { first: seen.get(immich.id), second: name });
-      }
-      seen.set(immich.id, name);
-    }
+    await connectAccounts(this.#people, this.#signal);
   }
 
   /** Returns the photos per album id. */

@@ -1,6 +1,6 @@
 # Synology to Immich
 
-Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person, and those that are still in the folder of Synology Moments.
+Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person, and those that are still in the folder of Synology Moments. A check shows per person what is not in Immich yet, and why.
 
 The app links photos that are already in Immich. Photos that are missing there are copied from Synology only when you ask for it. The app never changes or deletes photos, and it only reads from Synology.
 
@@ -54,6 +54,14 @@ Photos from the former Synology Moments may be in a folder that Synology Photos 
 - The Synology account needs permission to use File Station.
 - Files that Immich does not accept as a photo or video are skipped and counted.
 - Synology only knows when these files were last changed. A photo for which that differs more than a day from the date in Immich counts as missing in a dry run. Immich recognizes it when it is uploaded, and does not store it twice.
+
+### Check
+
+The tab *Controle* of a person checks whether all albums that person created, the Personal Space and the folder of Moments are completely in Immich. It changes nothing. The report shows per album and folder which photos are not in order, and why. *Rapport opslaan* saves it as a spreadsheet file (CSV).
+
+- It normally downloads nothing: photos are recognized by name, size and date. A photo that has another name in Immich is therefore reported as not found. Tick *Ook de inhoud vergelijken* to compare the checksum of the photos that are not found, which takes longer.
+- A Live Photo is reported when its video is not in Immich.
+- The Shared Space is only checked as far as its photos are in an album. With whom albums are shared is not checked.
 
 Not copied with albums: public links, comments and the conditions of conditional albums (their current photos are copied).
 
@@ -121,6 +129,7 @@ Consulted while making this app:
 - [synmich](https://github.com/t3ksin/synmich) by Jeffrey Schnyder (MIT). The way this app logs in to Synology, chooses API versions, and reads albums and original photos from Synology Photos is based on it. Synology does not document that API.
 - [Immich](https://github.com/immich-app/immich) by the Immich contributors (AGPL-3.0). Its API specification and source code were read to learn how the server behaves.
 - [File Station API Guide](https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf) by Synology, for reading the folder of Moments.
+- [synology-api](https://github.com/N4S4/synology-api) by Renato Visaggio (MIT), for finding the name of a folder in Synology Photos.
 
 Included in the package:
 

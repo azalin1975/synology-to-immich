@@ -1,4 +1,4 @@
-import { extname } from 'node:path';
+import { folderPhotos } from './folder-photos.js';
 
 /**
  * Uploads all photos in the Personal Space of one Synology user to one Immich
@@ -58,13 +58,13 @@ export class SpaceUploader {
     if (!this.#folder) {
       return { items: await this.#synology.spaceItems(this.#signal), ignored: 0 };
     }
-    const files = await this.#synology.folderItems(this.#folder, {
+    return folderPhotos({
+      synology: this.#synology,
+      immich: this.#account.immich,
+      folder: this.#folder,
       signal: this.#signal,
-      onFound: (found) => this.#onProgress({ type: 'progress', step: 'reading', found }),
+      onProgress: this.#onProgress,
     });
-    const extensions = await this.#account.immich.supportedExtensions(this.#signal);
-    const items = files.filter(({ filename }) => extensions.has(extname(filename).toLowerCase()));
-    return { items, ignored: files.length - items.length };
   }
 
   /** Starts the result, and returns the photos that can be uploaded. */

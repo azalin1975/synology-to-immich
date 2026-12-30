@@ -7,6 +7,7 @@ export class FakeSynology {
   downloads = 0;
   albums;
   space;
+  folders = {}; // folder id => path in the Personal Space
   files = {}; // user id => files in the home folder, as { path, content, mtime }
   sessions = new Map(); // session id => user id
   #logins;
@@ -65,6 +66,8 @@ export class FakeSynology {
         return page([{ name: '/Kerst 2012' }]);
       case 'SYNO.Foto.Browse.Item':
         return page(this.#items(user, query).map(publicItem));
+      case 'SYNO.Foto.Browse.Folder':
+        return query.id in this.folders ? { success: true, data: { folder: { name: this.folders[query.id] } } } : failure(620);
       case 'SYNO.FileStation.List':
         return this.#listFolder(this.files[user] ?? [], query);
       case 'SYNO.FileStation.Download':
