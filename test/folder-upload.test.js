@@ -36,6 +36,7 @@ beforeEach(async () => {
       file('Mobile/Phone, "old"/2024-07/film.mp4', 'film'),
       file('copied.jpg', 'copied later', LATER),
       file('Thumbs.db', 'not a photo'),
+      file('Old copy/SYNOPHOTO_THUMB_XL.jpg', 'loose thumbnail'),
       file('@eaDir/a1.jpg/SYNOPHOTO_THUMB_M.jpg', 'thumbnail'),
       { path: '/home/Drive/other.jpg', content: 'other', mtime: TAKEN },
     ],
