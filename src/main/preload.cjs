@@ -4,6 +4,7 @@ const METHODS = [
   'getSettings', 'saveServers', 'saveSharedSpacePerson', 'savePerson', 'removePerson', 'checkPerson',
   'exportSettings', 'chooseSettingsFile', 'importSettings',
   'fetchAlbums', 'copyAlbums', 'uploadSpace', 'cancel', 'saveCsv', 'getAbout', 'openLink',
+  'findThumbnails', 'trashThumbnails',
   'checkForUpdate', 'installUpdate', 'cancelUpdate',
 ];
 

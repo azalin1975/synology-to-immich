@@ -38,6 +38,10 @@ const MESSAGES = {
   http: ({ host, status, message }) => status === 401
     ? `${host} weigert de API-sleutel. Maak in Immich een nieuwe.`
     : `${host} gaf fout ${status}${message ? `: ${message}` : ''}.`,
+  'trash-disabled': () =>
+    'De prullenbak van Immich staat uit, dus de bestanden zouden meteen definitief worden verwijderd. Er is niets opgeruimd. Zet de prullenbak in Immich aan bij Beheer, Instellingen.',
+  'no-delete-permission': () =>
+    'De API-sleutel mag niets verwijderen. Maak in Immich een sleutel met ook het recht asset.delete en vul die in bij Instellingen.',
   busy: () => 'Er loopt al een overzetting. Wacht tot die klaar is of stop hem.',
   'update-busy': () => 'De update wordt al gedownload.',
   'update-connection': ({ host, reason }) => `Geen verbinding met ${host} (${reason}). Controleer je internetverbinding.`,

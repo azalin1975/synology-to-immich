@@ -4,6 +4,7 @@ import { Immich } from '../core/immich.js';
 import { Migration } from '../core/migration.js';
 import { PhotoUploader } from '../core/photo-uploader.js';
 import { SpaceUploader } from '../core/space-uploader.js';
+import { ThumbnailCleaner } from '../core/thumbnail-cleaner.js';
 import { createHttpClient } from './create-http-client.js';
 import { createSettingsFile, openSettingsFile } from './settings-file.js';
 import { SynologySessions } from './synology-sessions.js';
@@ -131,6 +132,27 @@ export class Service {
         return uploader.run();
       }));
     return { cancelled, result: uploader?.result ?? null };
+  }
+
+  /** Changes nothing. The result, as described in ThumbnailCleaner, is null when it was cancelled. */
+  async findThumbnails(personId, onProgress) {
+    const account = this.#immichAccountOf(personId);
+    let result = null;
+    const cancelled = await this.#runCancellable(async (http, signal) => {
+      result = await new ThumbnailCleaner({ immich: this.#immich(account, http), signal, onProgress }).find();
+    });
+    return { cancelled, result };
+  }
+
+  /** Moves thumbnails to the trash of Immich. Only pass the ids of files that the user has seen and wants to remove. */
+  async trashThumbnails(personId, assetIds, onProgress) {
+    const account = this.#immichAccountOf(personId);
+    let trashed = 0;
+    const cancelled = await this.#runCancellable((http, signal) =>
+      new ThumbnailCleaner({ immich: this.#immich(account, http), signal, onProgress }).trash(assetIds, (count) => {
+        trashed = count;
+      }));
+    return { cancelled, trashed };
   }
 
   cancel() {

@@ -505,3 +505,12 @@ test('an old export does not replace newer album links', async () => {
   assert.equal(saved.get('p:1').albumId, 'new');
   assert.equal(saved.get('p:2').albumId, 'other');
 });
+
+test('cleans up thumbnails in the Immich account that somebody uses, without logging in to Synology', async () => {
+  const { id } = await service.savePerson({ name: 'sysadmin', synologyUsername: 'sysadmin', immichPersonId: ids.familie });
+  assets.push(asset('thumb', 'u-familie', 'SYNOFILE_THUMB_M.jpg', 'small'), asset('own', 'u-alex', 'SYNOFILE_THUMB_M.jpg', 'small'));
+  const { result } = await service.findThumbnails(id, () => {});
+  assert.deepEqual(result.files.map((file) => file.id), ['thumb']);
+  assert.deepEqual(await service.trashThumbnails(id, ['thumb'], () => {}), { cancelled: false, trashed: 1 });
+  assert.deepEqual(assets.filter(({ isTrashed }) => isTrashed).map((item) => item.id), ['a3', 'thumb']);
+});

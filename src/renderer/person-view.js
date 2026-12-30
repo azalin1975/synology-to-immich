@@ -1,11 +1,12 @@
 import { AlbumsView } from './albums-view.js';
+import { CleanupView } from './cleanup-view.js';
 import { h } from './dom.js';
 import { MOMENTS, PERSONAL_SPACE } from './space-sources.js';
 import { SpaceView } from './space-view.js';
 
-const TABS = { albums: 'Albums', space: 'Persoonlijke ruimte', moments: 'Moments' };
+const TABS = { albums: 'Albums', space: 'Persoonlijke ruimte', moments: 'Moments', cleanup: 'Opruimen' };
 
-/** Everything that can be copied for one person, with a tab for each kind. */
+/** Everything that can be copied for one person, with a tab for each kind and one to clean up. */
 export class PersonView {
   #views;
   #current = 'albums';
@@ -17,11 +18,12 @@ export class PersonView {
       albums: new AlbumsView(app, person),
       space: new SpaceView(app, person, PERSONAL_SPACE),
       moments: new SpaceView(app, person, MOMENTS),
+      cleanup: new CleanupView(app, person),
     };
   }
 
   render() {
-    this.#tabs = h('nav', { class: 'tabs', 'aria-label': 'Wat wil je overzetten' });
+    this.#tabs = h('nav', { class: 'tabs', 'aria-label': 'Wat wil je overzetten of opruimen' });
     this.#renderTabs();
     return [this.#tabs, ...this.#views[this.#current].render()];
   }

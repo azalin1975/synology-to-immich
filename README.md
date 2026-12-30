@@ -2,7 +2,7 @@
 
 Desktop app that copies albums from Synology Photos to Immich, including who they are shared with and photos added by several people. It can also upload all photos in the Personal Space of a person, and those that are still in the folder of Synology Moments.
 
-The app links photos that are already in Immich. Photos that are missing there are copied from Synology only when you ask for it. The app never changes or deletes photos, and it only reads from Synology.
+The app links photos that are already in Immich. Photos that are missing there are copied from Synology only when you ask for it. The app only reads from Synology. It never changes or deletes photos, except that it can move thumbnails that Synology made to the trash of Immich when you ask for it.
 
 ## How it works
 
@@ -56,6 +56,18 @@ Photos from the former Synology Moments may be in a folder that Synology Photos 
 - The Synology account needs permission to use File Station.
 - Files that Immich does not accept as a photo or video are skipped and counted.
 - Synology only knows when these files were last changed. A photo for which that differs more than a day from the date in Immich counts as missing in a dry run. Immich recognizes it when it is uploaded, and does not store it twice.
+
+### Clean up thumbnails
+
+Earlier versions of the app also uploaded the smaller versions that Synology makes, such as `SYNOFILE_THUMB_M.jpg`. The tab *Opruimen* of a person removes them from the Immich account of that person.
+
+1. *Zoeken* shows which names were found and how often. This changes nothing.
+2. *Naar prullenbak* moves exactly those files to the trash of Immich, where they can be restored until Immich empties it.
+
+- Files are recognized by their name only, with the same rule that uploads use to skip them.
+- The API key also needs the `asset.delete` permission.
+- Nothing is removed when the trash of Immich is turned off, because Immich would then delete the files permanently.
+- Files in an external library of Immich are left alone, because Immich could delete them outside Immich as well.
 
 Not copied with albums: public links, comments and the conditions of conditional albums (their current photos are copied).
 
