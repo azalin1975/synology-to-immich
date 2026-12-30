@@ -49,7 +49,7 @@ export class Migration {
       owner,
       people,
       photoFinder: this.#photoFinder,
-      photoUploader: new PhotoUploader({ synology, signal, onProgress }),
+      photoUploader: new PhotoUploader({ synology, checksums, signal, onProgress }),
       links,
       apply,
       uploadMissing,

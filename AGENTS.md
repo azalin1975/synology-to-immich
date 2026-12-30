@@ -27,6 +27,16 @@ These agreements were made with the owner of the project. Follow them in every c
 - Only upload photos to Immich when the user asked for it in that run, and only to the account of a person who is certainly the owner.
 - Synchronizing an album again only adds what is missing.
 
+## Branches and pull requests
+
+Every merged pull request becomes a release. The owner wants several changes in one release, so changes are collected first.
+
+- **Never open a pull request until the owner gives permission for it.** Finishing a feature or fix is not a reason to open one, and a request to build something is not permission.
+- Commit finished work to the shared branch `claude/project-thread-p72lwy` and push it. Get the latest version of that branch first, and never force-push over work of others.
+- Tell the owner what is on the branch that is not released yet.
+- After permission, open one pull request to `main` for everything on the branch. The owner merges it.
+- After the merge, bring the branch up to date with `main` before adding new work.
+
 ## Before a pull request
 
 - Run `npm test`. Add a test for new behavior and for every bug that is fixed.

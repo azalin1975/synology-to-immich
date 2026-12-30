@@ -42,7 +42,7 @@ The tab *Persoonlijke ruimte* of a person uploads every photo and video in their
 1. Do a *Proefronde* first. It downloads nothing and shows how many photos are missing in Immich and how large they are together. Compare the total with Synology Photos.
 2. Choose *Uploaden naar Immich*. Tick *Eerst proberen met 10 foto's* to start small.
 
-Photos that are already in Immich are skipped: those with the same name and size from about the same day, and those with the same name and capture time. Other photos are uploaded, and Immich itself refuses to store the same file twice. Photos in the trash of Immich stay there.
+Photos that are already in Immich are skipped: those with the same name and size from about the same day, and those with the same name and capture time. Other photos are uploaded, and Immich itself refuses to store the same file twice. The app remembers the checksum of every photo that it uploaded, so a photo that is in Immich under another name or date is not uploaded again in the next run. Photos in the trash of Immich stay there.
 
 Synology makes smaller versions of photos and videos, with names such as `SYNOFILE_THUMB_M.png` and `SYNOPHOTO_THUMB_XL.jpg`. When these ended up in a normal folder, Synology Photos lists them as photos. The app always skips files whose name starts with `SYNOFILE_`, `SYNOPHOTO_`, `SYNOVIDEO_` or `SYNOINDEX_`, in albums and Moments as well.
 
@@ -55,13 +55,13 @@ Photos from the former Synology Moments may be in a folder that Synology Photos 
 - Fill in the folder as File Station shows it to that person, such as `/home/Moments` or `/home/Drive/Moments`. It has to be in their own home folder (`/home`), because only then it is certain whose photos they are.
 - The Synology account needs permission to use File Station.
 - Files that Immich does not accept as a photo or video are skipped and counted.
-- Synology only knows when these files were last changed. A photo for which that differs more than a day from the date in Immich counts as missing in a dry run. Immich recognizes it when it is uploaded, and does not store it twice.
+- Synology only knows when these files were last changed. A photo for which that differs more than a day from the date in Immich counts as missing in the first dry run. Immich recognizes it when it is uploaded, and does not store it twice. After that the app recognizes it as well.
 
 ### Check
 
 The tab *Controle* of a person checks whether all albums that person created, the Personal Space and the folder of Moments are completely in Immich. It changes nothing. The report shows per album and folder which photos are not in order, and why. *Rapport opslaan* saves it as a spreadsheet file (CSV).
 
-- It normally downloads nothing: photos are recognized by name, size and date. A photo that has another name in Immich is therefore reported as not found. Tick *Ook de inhoud vergelijken* to compare the checksum of the photos that are not found, which takes longer.
+- It normally downloads nothing: photos are recognized by name, size and date. A photo that has another name in Immich is therefore reported as not found, unless the app downloaded it before. Tick *Ook de inhoud vergelijken* to compare the checksum of the photos that are not found, which takes longer.
 - A Live Photo is reported when its video is not in Immich.
 - The Shared Space is only checked as far as its photos are in an album. With whom albums are shared is not checked.
 
@@ -125,7 +125,7 @@ The agreements about the structure of the code are in [AGENTS.md](AGENTS.md).
 
 ## Where data is stored
 
-Settings are in `~/.config/synology-to-immich`. Passwords and API keys are encrypted with the keyring of the operating system. Without a keyring they are only kept until the app closes.
+Settings are in `~/.config/synology-to-immich`. Passwords and API keys are encrypted with the keyring of the operating system. Without a keyring they are only kept until the app closes. `photo-checksums.json` contains the checksums of photos that were downloaded before. It can be removed safely.
 
 ### Export and import
 

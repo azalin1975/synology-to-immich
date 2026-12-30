@@ -1,4 +1,5 @@
 import { folderPhotos } from './folder-photos.js';
+import { PhotoChecksums } from './photo-checksums.js';
 
 /**
  * Uploads all photos in the Personal Space of one Synology user to one Immich
@@ -8,7 +9,8 @@ import { folderPhotos } from './folder-photos.js';
  * unless apply is true.
  *
  * Photos are recognized without downloading them. A photo that is in Immich under
- * another name is therefore only recognized by Immich itself, when it is uploaded.
+ * another name or date is therefore only recognized by Immich itself, when it is
+ * uploaded. Its checksum is remembered, so the next run does not upload it again.
  */
 export class SpaceUploader {
   /** Counts so far, also when the run is interrupted. Null until the photos have been compared. */
@@ -17,6 +19,7 @@ export class SpaceUploader {
   #account;
   #folder;
   #photoUploader;
+  #photoChecksums;
   #apply;
   #limit;
   #signal;
@@ -25,13 +28,15 @@ export class SpaceUploader {
   /**
    * @param account { name, immich } of the person the Synology user belongs to
    * @param folder path in the home folder of the Synology user, or null for the Personal Space
+   * @param checksums see Migration. Has to be the Map that photoUploader fills
    * @param limit largest number of photos to upload, to try it with a few first
    */
-  constructor({ synology, account, folder = null, photoUploader, apply, limit = Infinity, signal, onProgress = () => {} }) {
+  constructor({ synology, account, folder = null, photoUploader, checksums = new Map(), apply, limit = Infinity, signal, onProgress = () => {} }) {
     this.#synology = synology;
     this.#account = account;
     this.#folder = folder;
     this.#photoUploader = photoUploader;
+    this.#photoChecksums = new PhotoChecksums({ synology, known: checksums, signal });
     this.#apply = apply;
     this.#limit = limit;
     this.#signal = signal;
@@ -46,7 +51,7 @@ export class SpaceUploader {
     this.#onProgress({ type: 'progress', step: 'loading' });
     await this.#account.immich.loadAll(this.#signal);
 
-    const missing = this.#compare(items, ignored);
+    const missing = await this.#compare(items, ignored);
     if (this.#apply) {
       await this.#upload(missing.slice(0, this.#limit));
     }
@@ -74,21 +79,46 @@ export class SpaceUploader {
   }
 
   /** Starts the result, and returns the photos that can be uploaded. */
-  #compare(items, ignored) {
-    const notFound = items.filter((item) => !this.#account.immich.findOnSameDay(item));
-    const { own = [], other = [] } = Object.groupBy(notFound, (item) => (this.#isOwn(item) ? 'own' : 'other'));
+  async #compare(items, ignored) {
+    const groups = { present: [], missing: [], trashed: [], otherOwner: [] };
+    for (const item of items) {
+      groups[await this.#stateOf(item)].push(item);
+    }
+    const { present, missing, trashed, otherOwner } = groups;
     this.result = {
       applied: this.#apply,
       total: items.length,
       ignored,
-      present: items.length - notFound.length,
+      present: present.length,
       uploaded: 0,
       uploadedLive: 0,
-      remaining: own.length,
-      remainingBytes: own.reduce((sum, { filesize }) => sum + Number(filesize), 0),
-      failed: other.map((item) => this.#describeFailure(item, { code: 'other-owner' })),
+      remaining: missing.length,
+      remainingBytes: missing.reduce((sum, { filesize }) => sum + Number(filesize), 0),
+      failed: [
+        ...otherOwner.map((item) => this.#describeFailure(item, { code: 'other-owner' })),
+        ...trashed.map((item) => this.#describeFailure(item, { code: 'trashed' })),
+      ],
     };
-    return own;
+    return missing;
+  }
+
+  /** Returns 'present', 'missing', 'trashed' or 'otherOwner'. */
+  async #stateOf(item) {
+    const { immich } = this.#account;
+    if (immich.findOnSameDay(item)) {
+      return 'present';
+    }
+    if (!this.#isOwn(item)) {
+      return 'otherOwner';
+    }
+    const checksum = this.#photoChecksums.known(item);
+    if (!checksum) {
+      return 'missing';
+    }
+    if (await immich.findByChecksum(checksum, this.#signal)) {
+      return 'present';
+    }
+    return await immich.isTrashed(checksum, this.#signal) ? 'trashed' : 'missing';
   }
 
   /** Never upload when Synology says that a photo belongs to somebody else. */

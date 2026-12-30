@@ -132,10 +132,9 @@ export class PhotoFinder {
     if (byName) {
       return byName;
     }
-    if (!this.#compareContent) {
-      return { checksum: null };
-    }
-    const checksum = await this.#photoChecksums.of(item, album.id, onRead);
+    const checksum = this.#compareContent
+      ? await this.#photoChecksums.of(item, album.id, onRead)
+      : this.#photoChecksums.known(item);
     const byChecksum = checksum
       && await this.#searchPeople(item, (immich) => immich.findByChecksum(checksum, this.#signal));
     return byChecksum || { checksum };
