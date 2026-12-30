@@ -3,6 +3,7 @@ import { multipartForm } from './multipart.js';
 import { PhotoIndex } from './photo-index.js';
 
 const ADD_CHUNK_SIZE = 500;
+const ARCHIVED = { visibility: 'archive' }; // a search may leave these out unless they are asked for
 const TRASH_CHUNK_SIZE = 500;
 
 /** Immich account of one person, with an index of the photos that were loaded from it. */
@@ -15,6 +16,9 @@ export class Immich {
   #loading = null;
   #searchedNames = new Set();
   #photos = new PhotoIndex();
+  #trash = new PhotoIndex();
+  #withLiveVideo = new Set(); // ids of the loaded Live Photos that have their video
+  #hasEverything = false; // whether all photos were loaded
 
   constructor({ http, url, apiKey }) {
     this.#http = http;
@@ -44,8 +48,10 @@ export class Immich {
   /** Ids of all photos in an album, including those of other people. */
   async albumAssetIds(albumId, signal) {
     const ids = new Set();
-    for await (const asset of this.#search({ albumIds: [albumId] }, signal)) {
-      ids.add(asset.id);
+    for (const visibility of [{}, ARCHIVED]) {
+      for await (const asset of this.#search({ albumIds: [albumId], ...visibility }, signal)) {
+        ids.add(asset.id);
+      }
     }
     return ids;
   }
@@ -82,6 +88,9 @@ export class Immich {
    * @param onPeriod called after every period
    */
   load(periods, { signal, onPeriod = () => {} } = {}) {
+    if (this.#hasEverything) {
+      return Promise.resolve();
+    }
     this.#loading ??= Promise.all(periods.map(async ({ start, end }) => {
       await this.#index({
         takenAfter: new Date(start * 1000).toISOString(),
@@ -92,15 +101,27 @@ export class Immich {
     return this.#loading;
   }
 
-  /** Loads every photo in the account. */
-  loadAll(signal) {
-    return this.#index({}, signal);
+  /** Loads every photo in the account. Nothing has to be searched after that. */
+  async loadAll(signal) {
+    await this.#index({}, signal);
+    await this.#index(ARCHIVED, signal);
+    this.#hasEverything = true;
+  }
+
+  /** Loads the photos in the trash, for isInTrash. */
+  async loadTrash(signal) {
+    const filter = { withDeleted: true, trashedAfter: new Date(0).toISOString(), withExif: true };
+    for await (const asset of this.#searchAll(filter, signal)) {
+      if (asset.isTrashed && asset.ownerId === this.id) {
+        this.#trash.add(asset);
+      }
+    }
   }
 
   /** For photos that have another date in Immich than in Synology. */
   async findByName(item, signal) {
     const originalFileName = item.filename.normalize('NFC');
-    if (!this.#searchedNames.has(originalFileName)) {
+    if (!this.#hasEverything && !this.#searchedNames.has(originalFileName)) {
       await this.#index({ originalFileName }, signal);
       this.#searchedNames.add(originalFileName);
     }
@@ -115,6 +136,21 @@ export class Immich {
   /** Like find, but stricter. For a whole library, in which cameras use the same names again. */
   findOnSameDay(item) {
     return this.#photos.findOnSameDay(item);
+  }
+
+  /** Whether a photo with this name was loaded, perhaps with another size or date. */
+  hasName(item) {
+    return this.#photos.hasName(item);
+  }
+
+  /** Whether the photo is in the trash, as far as that was loaded. */
+  isInTrash(item) {
+    return this.#trash.findOnSameDay(item) !== null;
+  }
+
+  /** Whether a photo that was loaded is a Live Photo with its video. */
+  hasLiveVideo(assetId) {
+    return this.#withLiveVideo.has(assetId);
   }
 
   async findByChecksum(checksum, signal) {
@@ -181,14 +217,23 @@ export class Immich {
     return result;
   }
 
+  /** Photos that are not in the trash. */
   async *#search(filter, signal) {
+    for await (const asset of this.#searchAll(filter, signal)) {
+      if (!asset.isTrashed) {
+        yield asset;
+      }
+    }
+  }
+
+  async *#searchAll(filter, signal) {
     let page = 1;
     while (page) {
       const { assets } = await this.#request('POST', '/search/metadata', {
         body: { ...filter, page, size: 1000 },
         signal,
       });
-      yield* assets.items.filter(({ isTrashed }) => !isTrashed);
+      yield* assets.items;
       page = Number(assets.nextPage ?? 0);
     }
   }
@@ -198,6 +243,9 @@ export class Immich {
       // Search results also contain photos of partners
       if (asset.ownerId === this.id) {
         this.#photos.add(asset);
+        if (asset.livePhotoVideoId) {
+          this.#withLiveVideo.add(asset.id);
+        }
       }
     }
   }

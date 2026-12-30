@@ -25,6 +25,7 @@ const LINKS = {
   synmich: 'https://github.com/t3ksin/synmich',
   immich: 'https://github.com/immich-app/immich',
   fileStationGuide: 'https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf',
+  synologyApi: 'https://github.com/N4S4/synology-api',
   electron: 'https://github.com/electron/electron',
   instrumentSans: 'https://github.com/Instrument/instrument-sans',
 };
@@ -47,6 +48,7 @@ const handlers = {
   fetchAlbums: (id, otp) => service.fetchAlbums(id, otp),
   copyAlbums: (request) => service.copyAlbums(request, (event) => progress.report(event)),
   uploadSpace: (request) => service.uploadSpace(request, (event) => progress.report(event)),
+  checkTransfer: (request) => service.checkTransfer(request, (event) => progress.report(event)),
   findThumbnails: (personId) => service.findThumbnails(personId, (event) => progress.report(event)),
   trashThumbnails: (personId, assetIds) =>
     service.trashThumbnails(personId, assetIds, (event) => progress.report(event)),

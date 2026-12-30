@@ -5,6 +5,7 @@ import { Migration } from '../core/migration.js';
 import { PhotoUploader } from '../core/photo-uploader.js';
 import { SpaceUploader } from '../core/space-uploader.js';
 import { ThumbnailCleaner } from '../core/thumbnail-cleaner.js';
+import { TransferCheck } from '../core/transfer-check.js';
 import { createHttpClient } from './create-http-client.js';
 import { createSettingsFile, openSettingsFile } from './settings-file.js';
 import { SynologySessions } from './synology-sessions.js';
@@ -134,6 +135,31 @@ export class Service {
     return { cancelled, result: uploader?.result ?? null };
   }
 
+  /**
+   * Checks whether everything of a person is in Immich. Changes nothing.
+   * The report, as described in TransferCheck, is null when it was cancelled.
+   * @param momentsFolder an empty text skips Moments
+   * @param compareContent also downloads photos that are not found, to compare what is in them
+   */
+  async checkTransfer({ personId, momentsFolder = '', compareContent, otp }, onProgress) {
+    const folder = momentsFolder.trim() === '' ? null : homeFolder(momentsFolder);
+    this.#immichAccountOf(personId); // fails before the login when there is no account
+    let report = null;
+    const cancelled = await this.#runCancellable((http, signal) =>
+      this.#sessions.use(personId, otp, async (synology) => {
+        report = await new TransferCheck({
+          synology,
+          personId,
+          ...this.#peopleForRun(http),
+          momentsFolder: folder,
+          compareContent: compareContent === true,
+          signal,
+          onProgress,
+        }).run();
+      }));
+    return { cancelled, report };
+  }
+
   /** Changes nothing. The result, as described in ThumbnailCleaner, is null when it was cancelled. */
   async findThumbnails(personId, onProgress) {
     const account = this.#immichAccountOf(personId);
@@ -200,14 +226,10 @@ export class Service {
 
     await this.#sessions.use(personId, otp, async (synology) => {
       results.clear(); // this starts again when the Synology session has expired
-      const people = this.#immichAccounts(http); // after the login, which remembers the Synology user id
       await new Migration({
         synology,
         albumMakerId: personId,
-        people,
-        sharedSpacePerson: people.find(({ id }) => id === this.#sharedSpaceAccountId()),
-        links: this.#links,
-        checksums: this.#checksums,
+        ...this.#peopleForRun(http),
         apply: apply === true,
         uploadMissing: uploadMissing === true,
         signal,
@@ -219,6 +241,20 @@ export class Service {
         },
       }).run(selected, all);
     });
+  }
+
+  /**
+   * What Migration and TransferCheck need to know about everybody.
+   * Ask for it after the login, which remembers the Synology user id.
+   */
+  #peopleForRun(http) {
+    const people = this.#immichAccounts(http);
+    return {
+      people,
+      sharedSpacePerson: people.find(({ id }) => id === this.#sharedSpaceAccountId()),
+      links: this.#links,
+      checksums: this.#checksums,
+    };
   }
 
   #describeAlbum(personId, album, immichCounts) {

@@ -84,6 +84,20 @@ export class Synology {
     return this.#photos({}, signal, onSkipped);
   }
 
+  /** Path of a folder in the Personal Space, or null when Synology does not give it. */
+  async folderName(id, signal) {
+    try {
+      const version = await this.#version('SYNO.Foto.Browse.Folder', 2);
+      const { folder } = await this.#call('SYNO.Foto.Browse.Folder', 'get', version, { id }, signal);
+      return folder?.name ?? null;
+    } catch (error) {
+      if (error.code === 'synology-api') {
+        return null; // only used to describe where a photo is
+      }
+      throw error;
+    }
+  }
+
   /**
    * All files in a folder and its subfolders, described like photos from Synology Photos.
    * That program does not know these files, so their time is when the file was last changed.
@@ -110,12 +124,18 @@ export class Synology {
   }
 
   /**
-   * SHA-1 of the original file, or null when it cannot be downloaded.
+   * SHA-1 of the original file, or null when it cannot be downloaded. See download for the parameters.
    * @param onRead receives the number of bytes read so far
    */
   async checksum(item, albumId, { signal, onRead } = {}) {
-    const [byUnit, byItem] = this.#downloadUrls(item, albumId);
-    return await this.#http.sha1(byUnit, { signal, onRead }) ?? await this.#http.sha1(byItem, { signal, onRead });
+    let sha1 = null;
+    for (const url of this.#originalUrls(item, albumId)) {
+      sha1 ??= await this.#http.sha1(url, { signal, onRead });
+    }
+    if (!sha1) {
+      await this.#requireSession(signal);
+    }
+    return sha1;
   }
 
   /**
@@ -124,16 +144,19 @@ export class Synology {
    * @param albumId null for a photo that is not from an album
    */
   async download(item, albumId, signal) {
-    const urls = item.path ? [this.#fileUrl(item.path)] : this.#downloadUrls(item, albumId);
     let file = null;
-    for (const url of urls) {
+    for (const url of this.#originalUrls(item, albumId)) {
       file ??= await this.#http.download(url, { signal });
     }
     if (!file) {
-      // An expired session looks the same as a missing file. This throws when the session has expired
-      await this.#call('SYNO.Foto.UserInfo', 'me', 1, {}, signal);
+      await this.#requireSession(signal);
     }
     return file;
+  }
+
+  /** Throws when the session has expired, because a download then looks the same as a missing file. */
+  async #requireSession(signal) {
+    await this.#call('SYNO.Foto.UserInfo', 'me', 1, {}, signal);
   }
 
   async #folderEntries(folder, signal) {
@@ -156,6 +179,11 @@ export class Synology {
       time: additional.time.mtime,
       owner_user_id: this.userId, // everything in the home folder belongs to this user
     };
+  }
+
+  /** The ways to download a photo from an album, the Personal Space or a folder. */
+  #originalUrls(item, albumId) {
+    return item.path ? [this.#fileUrl(item.path)] : this.#downloadUrls(item, albumId);
   }
 
   #fileUrl(path) {

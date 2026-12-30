@@ -53,6 +53,12 @@ The API specification and the source code of the server and the command line too
 
 The official documentation of Synology, used for reading the folder of Moments.
 
+### synology-api
+
+<https://github.com/N4S4/synology-api> by Renato Visaggio, MIT License
+
+Read to learn how Synology Photos gives the name of a folder. No code of it is included.
+
 ## Included in the package
 
 ### Electron

@@ -506,6 +506,24 @@ test('an old export does not replace newer album links', async () => {
   assert.equal(saved.get('p:2').albumId, 'other');
 });
 
+test('checks what is in Immich before and after copying the albums', async () => {
+  servers.synology.space[1] = [photo(1, 'a1.JPG', 'aaaa', 1)];
+  const incomplete = ({ report }) => report.albums.filter(({ problems }) => problems.length > 0).map(({ name }) => name);
+  const request = { personId: ids.alex, momentsFolder: '' };
+  assert.deepEqual(incomplete(await service.checkTransfer(request, () => {})), ['Vakantie', 'Kerst', 'Kerst']);
+
+  await copy([1, 2, 3], true);
+  const outcome = await service.checkTransfer({ ...request, compareContent: true }, () => {});
+  assert.deepEqual(incomplete(outcome), ['Vakantie']);
+  assert.deepEqual(outcome.report.albums[0].problems.map(({ filename, reason }) => [filename, reason.code]), [['trash.jpg', 'trashed']]);
+  assert.deepEqual([outcome.cancelled, outcome.report.space.problems, outcome.report.moments], [false, [], null]);
+});
+
+test('a check can be stopped, and then gives no report', async () => {
+  const outcome = await service.checkTransfer({ personId: ids.alex }, () => service.cancel());
+  assert.deepEqual(outcome, { cancelled: true, report: null });
+});
+
 test('cleans up thumbnails in the Immich account that somebody uses, without logging in to Synology', async () => {
   const { id } = await service.savePerson({ name: 'sysadmin', synologyUsername: 'sysadmin', immichPersonId: ids.familie });
   assets.push(asset('thumb', 'u-familie', 'SYNOFILE_THUMB_M.jpg', 'small'), asset('own', 'u-alex', 'SYNOFILE_THUMB_M.jpg', 'small'));

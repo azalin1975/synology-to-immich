@@ -133,6 +133,19 @@ input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var
 .counts { justify-self: start; font-variant-numeric: tabular-nums; }
 .counts dd { text-align: right; }
 
+/* Report of a check */
+
+.report-parts { margin-top: 8px; border-bottom: 1px solid var(--line); }
+.report-parts details { padding-block: 10px; border-top: 1px solid var(--line); }
+.report-parts summary { display: flex; justify-content: space-between; gap: 16px; color: inherit; }
+.report-parts summary::before { content: '\25B8'; color: var(--accent); }
+.report-parts details[open] summary::before { content: '\25BE'; }
+.report-name { flex: 1; font-weight: 500; overflow-wrap: anywhere; }
+.report-reason { padding: 10px 0 4px 24px; }
+.report-reason p { font-size: inherit; }
+.report-reason p:not(.error) { color: inherit; }
+.report-reason .missing { max-height: 260px; }
+
 /* Albums */
 
 .albums { flex: 1; min-height: 0; padding-inline: 28px; overflow-y: auto; }
