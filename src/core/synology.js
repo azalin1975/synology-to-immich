@@ -1,4 +1,5 @@
 import { AppError } from './app-error.js';
+import { isThumbnail } from './is-thumbnail.js';
 
 export const SHARED_SPACE_OWNER = 0; // Synology's owner id for the Shared Space
 
@@ -70,18 +71,17 @@ export class Synology {
     return { sharedAlbums, sharedSpaceFolders: sharedSpaceFolders.map((name) => name.replace(/^\//, '')) };
   }
 
+  /** The photos in an album, without thumbnails that Synology made. */
   items(albumId, signal) {
-    return this.#list('SYNO.Foto.Browse.Item', 'list', 6, 1000, {
-      album_id: albumId,
-      additional: JSON.stringify(['thumbnail']),
-    }, signal);
+    return this.#photos({ album_id: albumId }, signal);
   }
 
-  /** All photos in the Personal Space of this user, whether they are in an album or not. */
-  spaceItems(signal) {
-    return this.#list('SYNO.Foto.Browse.Item', 'list', 6, 1000, {
-      additional: JSON.stringify(['thumbnail']),
-    }, signal);
+  /**
+   * All photos in the Personal Space of this user, whether they are in an album or not.
+   * @param onSkipped receives the number of thumbnails that were left out
+   */
+  spaceItems(signal, { onSkipped } = {}) {
+    return this.#photos({}, signal, onSkipped);
   }
 
   /** Path of a folder in the Personal Space, or null when Synology does not give it. */
@@ -110,7 +110,10 @@ export class Synology {
     while (folders.length > 0) {
       for (const entry of await this.#folderEntries(folders.pop(), signal)) {
         if (!entry.isdir) {
-          items.push(this.#fileItem(entry));
+          const item = this.#fileItem(entry);
+          if (!isThumbnail(item)) {
+            items.push(item);
+          }
         } else if (!SYSTEM_FOLDERS.includes(entry.name)) {
           folders.push(entry.path);
         }
@@ -249,6 +252,16 @@ export class Synology {
       throw new AppError('synology-api', { api: 'UserInfo', code: 'id' });
     }
     return userId;
+  }
+
+  async #photos(filter, signal, onSkipped = () => {}) {
+    const items = await this.#list('SYNO.Foto.Browse.Item', 'list', 6, 1000, {
+      ...filter,
+      additional: JSON.stringify(['thumbnail']),
+    }, signal);
+    const photos = items.filter((item) => !isThumbnail(item));
+    onSkipped(items.length - photos.length);
+    return photos;
   }
 
   async #list(api, method, maxVersion, limit, params = {}, signal = undefined) {

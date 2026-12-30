@@ -314,6 +314,12 @@ test('reports the progress of every step', async () => {
   }
 });
 
+test('leaves thumbnails that Synology made out of an album', async () => {
+  servers.synology.albums[1].items.push(photo(23, 'SYNOFILE_THUMB_M.jpg', 'thumbnail', 1));
+  const [result] = await copy([2], true, 'alex', true);
+  assert.deepEqual([result.total, result.uploaded, result.missing.length], [1, 0, 0]);
+});
+
 test('people without photos in the album keep view rights', async () => {
   await copy([2], true);
   assert.equal([...servers.immich.albums.values()][0].users.get('u-inge'), 'viewer');

@@ -82,6 +82,17 @@ test('uploads what is missing to the account of this person only', async () => {
   ]);
 });
 
+test('leaves out thumbnails that Synology made, and counts them', async () => {
+  const names = ['SYNOFILE_THUMB_M.png', 'SYNOPHOTO_THUMB_XL.jpg', 'SYNOPHOTO_FILM_M.mp4', 'synofil_1.jpg'];
+  servers.synology.space[1] = [
+    ...names.map((name, index) => photo(20 + index, name, name, 1)),
+    photo(30, 'Synology NAS.jpg', 'a real photo', 1),
+  ];
+  const result = await uploader({ apply: true }).run();
+  assert.deepEqual([result.total, result.ignored, result.uploaded, result.failed.length], [1, 4, 1, 0]);
+  assert.deepEqual(newAssets().map(({ originalFileName }) => originalFileName), ['Synology NAS.jpg']);
+});
+
 test('running again uploads nothing new', async () => {
   await uploader({ apply: true }).run();
   const result = await uploader({ apply: true }).run();

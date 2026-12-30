@@ -56,7 +56,13 @@ export class SpaceUploader {
   /** Returns the photos in { items }, and in { ignored } the number of files that are something else. */
   async #readItems() {
     if (!this.#folder) {
-      return { items: await this.#synology.spaceItems(this.#signal), ignored: 0 };
+      let ignored = 0;
+      const items = await this.#synology.spaceItems(this.#signal, {
+        onSkipped: (count) => {
+          ignored = count;
+        },
+      });
+      return { items, ignored };
     }
     return folderPhotos({
       synology: this.#synology,

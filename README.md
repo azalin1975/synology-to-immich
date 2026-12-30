@@ -44,6 +44,8 @@ The tab *Persoonlijke ruimte* of a person uploads every photo and video in their
 
 Photos that are already in Immich are skipped: those with the same name and size from about the same day, and those with the same name and capture time. Other photos are uploaded, and Immich itself refuses to store the same file twice. Photos in the trash of Immich stay there.
 
+Synology makes smaller versions of photos and videos, with names such as `SYNOFILE_THUMB_M.png` and `SYNOPHOTO_THUMB_XL.jpg`. When these ended up in a normal folder, Synology Photos lists them as photos. The app always skips files whose name starts with `SYNOFILE_`, `SYNOPHOTO_`, `SYNOVIDEO_` or `SYNOINDEX_`, in albums and Moments as well.
+
 An upload can be stopped, and a new one continues with what is still missing.
 
 ### Moments

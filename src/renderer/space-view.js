@@ -103,7 +103,7 @@ export class SpaceView {
       result.applied && ['Nu geüpload', result.uploaded],
       ['Nog te uploaden', result.remaining, result.remaining > 0 && size(result.remainingBytes)],
       failed.length > 0 && ['Niet te uploaden', failed.length],
-      result.ignored > 0 && ['Andere bestanden, overgeslagen', result.ignored],
+      result.ignored > 0 && [this.#folder ? 'Andere bestanden, overgeslagen' : 'Voorbeelden van Synology, overgeslagen', result.ignored],
     ].filter(Boolean);
     return [
       h('dl', { class: 'counts' }, rows.flatMap(([label, count, extra]) => [
