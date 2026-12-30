@@ -49,6 +49,7 @@ const MESSAGES = {
   'update-no-package': () => `Bij deze versie staat geen pakket dat de app kan installeren. ${INSTALL_YOURSELF}`,
   'update-damaged': () => 'De download is beschadigd en niet geïnstalleerd. Probeer het opnieuw.',
   'update-disk-full': () => 'Er is te weinig schijfruimte om de update te downloaden.',
+  'update-reopen': () => 'De app kan nu geen updates installeren. Sluit hem af, open hem opnieuw en klik weer op Downloaden.',
   'update-dismissed': () => 'De update is niet geïnstalleerd, omdat het wachtwoordvenster is gesloten.',
   'update-install': ({ message }) => `De update kon niet worden geïnstalleerd (${message}). ${INSTALL_YOURSELF}`,
   unexpected: ({ message }) => `Er ging iets mis: ${message}`,

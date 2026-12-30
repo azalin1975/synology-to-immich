@@ -7,11 +7,13 @@ import { AppUpdater } from './app-updater.js';
 import { ChecksumStore } from './checksum-store.js';
 import { installPackage } from './install-package.js';
 import { registerHandlers } from './ipc-handlers.js';
+import { mayGainPrivileges } from './may-gain-privileges.js';
 import { ProgressThrottle } from './progress-throttle.js';
 import { saveCsv } from './save-csv.js';
 import { Service } from './service.js';
 import { chooseSettingsFile, saveSettingsFile } from './settings-file-dialogs.js';
 import { Settings } from './settings.js';
+import { startAfterExit } from './start-after-exit.js';
 import { createVault } from './vault.js';
 
 const PAGE = join(import.meta.dirname, '../renderer/index.html');
@@ -72,8 +74,11 @@ async function installUpdate() {
   if (service.isRunning) {
     throw new AppError('busy');
   }
+  if (!await mayGainPrivileges()) {
+    throw new AppError('update-reopen');
+  }
   await updater.update((event) => window?.webContents.send('update-progress', event));
-  app.relaunch();
+  startAfterExit(process.pid, process.execPath, process.argv.slice(1));
   app.quit();
 }
 
